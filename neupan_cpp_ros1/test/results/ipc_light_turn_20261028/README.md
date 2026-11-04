@@ -1,6 +1,6 @@
 # 工控机V2与历史/上游对照证据
 
-完整说明见 [对照报告](../../../IPC_OMNI_COMPARISON_20261028_CN.md)。
+完整说明见 [对照报告](../../../docs/archive/20261028/IPC_OMNI_COMPARISON_20261028_CN.md)。
 
 - raw/：用户提供的最新V2三组工控机目录和此前FULL四组ROS会话、一组核心数据。
 - developer_comparison/：同开发机的LIGHT V1、LIGHT TURN V2、上游原核心调参版。该目录不是工控机记录。

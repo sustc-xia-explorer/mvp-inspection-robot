@@ -21,7 +21,7 @@
 - [initial_path.py](https://github.com/hanruihua/NeuPAN/blob/d225c3862654ade30ccd19455997f615a689a670/neupan/blocks/initial_path.py)：名义运动预测。
 - [obs_point_net.py](https://github.com/hanruihua/NeuPAN/blob/d225c3862654ade30ccd19455997f615a689a670/neupan/blocks/obs_point_net.py)：DUNE 点网络。
 
-源码哈希及直接执行原始 NumPy 预测函数的两个例子见 [核对记录](docs/results/omni_review_20261026.json)。这不是完整求解器、训练或实车测试。
+源码哈希及直接执行原始 NumPy 预测函数的两个例子见 [核对记录](../../../results/omni_review_20261026.json)。这不是完整求解器、训练或实车测试。
 
 ## 3. 原始 omni 的真实含义
 

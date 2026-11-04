@@ -26,7 +26,7 @@ ROS1 节点按墙钟间隔限制输出，最大间隔不超过预测步长，发
 
 ## 2. 复测结果
 
-原始结果：开发机 `work/neupan_sim_results/acceleration_20261022/`，最终核心结果在 `final/`。可提交的汇总为 [JSON](docs/results/acceleration_20261022.json)、[CSV](docs/results/acceleration_20261022.csv)。
+原始结果：开发机 `work/neupan_sim_results/acceleration_20261022/`，最终核心结果在 `final/`。可提交的汇总为 [JSON](../../../results/acceleration_20261022.json)、[CSV](../../../results/acceleration_20261022.csv)。
 
 | 测试 | 结果 |
 | --- | --- |
@@ -44,7 +44,7 @@ ROS1 节点按墙钟间隔限制输出，最大间隔不超过预测步长，发
 
 规划输出与执行端全套测试最大值分别不超过 **0.300000000000001 m/s²、0.600000000000004 rad/s²**，尾数来自浮点运算，验收数值容差为 `1e-8`。完整 ROS1 仿真逐执行周期记录，核心每个规划周期记录其 5 个执行子步中的最大变化率。
 
-![完整路线指令及变化率](docs/acceleration_20261022.png)
+![完整路线指令及变化率](../../../acceleration_20261022.png)
 
 参数 SHA256：`9497359156d09617341a203f32428934c57dacba24efc1791ed1de7a3c64b706`。
 
@@ -54,7 +54,7 @@ ROS1 节点按墙钟间隔限制输出，最大间隔不超过预测步长，发
 
 ## 3. 在工控机复现
 
-本次修改涉及 C++ 库和节点，更新源码后必须重编译，不能只替换 YAML。带驱动工作空间的完整构建见 [硬件接入说明](FW_MINI_HARDWARE_CN.md)。不接硬件时可继续按原构建方法执行：
+本次修改涉及 C++ 库和节点，更新源码后必须重编译，不能只替换 YAML。带驱动工作空间的完整构建见 [硬件接入说明](FW_MINI_HARDWARE_DIFF_CN.md)。不接硬件时可继续按原构建方法执行：
 
 ```bash
 bash tools/build_noetic.sh all
@@ -76,4 +76,4 @@ ROS 命令需要运行中的 ROS master。RViz 日志现在按每个执行周期
 
 `simulation_test.py` 的 `raw_v/raw_w` 是核心最终输出守卫前的请求值，`requested_v/requested_w` 是守卫后的规划输出，`v/w` 是执行子步结束值；`acceleration/angular_acceleration` 保存子步最大值。`max_command_*` 统计执行端，新增 `max_planner_command_*` 统计规划输出。原始请求保留用于检查求解容差。
 
-硬件接口、CAN 字段、使能服务及实车记录方式见 [FW_MINI_HARDWARE_CN.md](FW_MINI_HARDWARE_CN.md)。实际车速、机械制动、CAN 量化、轮胎滑移及 CPU 负载尚未由本次仿真验收。
+硬件接口、CAN 字段、使能服务及实车记录方式见 [FW_MINI_HARDWARE_CN.md](FW_MINI_HARDWARE_DIFF_CN.md)。实际车速、机械制动、CAN 量化、轮胎滑移及 CPU 负载尚未由本次仿真验收。

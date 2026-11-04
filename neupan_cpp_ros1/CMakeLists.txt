@@ -22,6 +22,7 @@ if(catkin_EXPORTED_TARGETS)
 endif()
 catkin_install_python(PROGRAMS scripts/smoke_test.py scripts/simulation_test.py scripts/rviz_sim.py
   scripts/command_guard.py scripts/fw_mini_bridge.py scripts/planar_kinematics.py
+  scripts/hardware_command_guard.py scripts/fw_mini_hardware_bridge.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(TARGETS neupan_node neupan_ros1_sim_backend
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})

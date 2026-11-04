@@ -1,0 +1,11 @@
+<launch>
+  <!-- Vendor settings retained; only select the already verified PEAK interface. -->
+  <arg name="can_interface" default="can2" />
+  <arg name="ultrasonic_number" default="0 1 2 3 4 5 6 7" />
+  <rosparam file="$(find yhs_can_control)/config/yhs_can_control_param.yaml" command="load" />
+  <param name="/yhs_can_control/if_name" value="$(arg can_interface)" />
+  <param name="/yhs_can_control/tfUsed" value="false" />
+  <node pkg="yhs_can_control" type="yhs_can_control_node" name="yhs_can_control_node" output="screen">
+    <param name="ultrasonic_number" value="$(arg ultrasonic_number)" />
+  </node>
+</launch>

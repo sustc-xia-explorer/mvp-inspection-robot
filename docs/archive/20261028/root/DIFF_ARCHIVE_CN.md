@@ -1,6 +1,6 @@
 # diff 控制版本归档说明
 
-> 2026-10-27 更新：主分支现已完成 omni C++/ROS1 移植及工控机仿真复测。本文保留 2026-10-26 的 diff 归档经过；归档分支/标签保持原快照，当前使用入口见 [README.md](README.md)。
+> 2026-10-27 更新：主分支现已完成 omni C++/ROS1 移植及工控机仿真复测。本文保留 2026-10-26 的 diff 归档经过；归档分支/标签保持原快照，当前使用入口见 [README.md](README_SIMULATION_20261028.md)。
 
 日期：2026-10-26。目标仓库：[mvp-inspection-robot](https://github.com/sustc-xia-explorer/mvp-inspection-robot)。
 
@@ -12,8 +12,8 @@
 
 - 归档分支：[`archive/diff-ros1-20261026`](https://github.com/sustc-xia-explorer/mvp-inspection-robot/tree/archive/diff-ros1-20261026)。
 - 归档标签：[`diff-ros1-20261026`](https://github.com/sustc-xia-explorer/mvp-inspection-robot/tree/diff-ros1-20261026)。
-- 文件清单：[diff_archive_manifest_20261026.json](docs/results/diff_archive_manifest_20261026.json)。
-- 本次检查：[diff_publication_checks_20261026.json](docs/results/diff_publication_checks_20261026.json)。
+- 文件清单：[diff_archive_manifest_20261026.json](../../../results/diff_archive_manifest_20261026.json)。
+- 本次检查：[diff_publication_checks_20261026.json](../../../results/diff_publication_checks_20261026.json)。
 
 代码保持原目录布局，已有构建和实验路径仍有效。分支/标签保存归档快照，主分支 README 标识冻结状态；没有搬移代码或修改参数来伪装成 omni。
 

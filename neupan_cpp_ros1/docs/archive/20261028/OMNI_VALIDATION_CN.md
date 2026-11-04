@@ -17,7 +17,7 @@
 
 ## 原 Python 数值对照
 
-参考文件：[omni_python_reference.json](test/data/omni_python_reference.json)。生成脚本调用原 Python `robot` 类的动力学、目标函数和约束方法，而非另写一套 Python 公式。参考版本为 `hanruihua/NeuPAN@d225c3862654ade30ccd19455997f615a689a670`，文件 SHA256 保存在参考文件中。
+参考文件：[omni_python_reference.json](../../../test/data/omni_python_reference.json)。生成脚本调用原 Python `robot` 类的动力学、目标函数和约束方法，而非另写一套 Python 公式。参考版本为 `hanruihua/NeuPAN@d225c3862654ade30ccd19455997f615a689a670`，文件 SHA256 保存在参考文件中。
 
 五组 QP 包括不同车身朝向、正反速度、正负行进角，以及障碍软约束；故意让目标 yaw 与当前 yaw 不同，检验 omni 是否正确忽略朝向代价。测试重复使用同一个 OSQP 对象，覆盖方向变化时的稀疏矩阵更新。
 
@@ -58,8 +58,8 @@ Python 独立测试为 17/17 通过，包含旧几何和命令保护回归，以
 
 摘要和逐步轨迹：
 
-- [omni 核心闭环](test/results/omni_closed_loop/summary.json)
-- [diff 核心闭环](test/results/diff_closed_loop/summary.json)
+- [omni 核心闭环](../../../test/results/omni_closed_loop/summary.json)
+- [diff 核心闭环](../../../test/results/diff_closed_loop/summary.json)
 
 ## 真实 ROS1 消息和完整仿真
 
@@ -82,7 +82,7 @@ Python 独立测试为 17/17 通过，包含旧几何和命令保护回归，以
 - 车身 yaw **0 rad**，未随路径转向。
 - 正常速度变化率最大 **0.30000 m/s²**，行进方向变化率最大 **3.00000 rad/s**。
 
-记录：[ROS1 总摘要](test/results/ros1_final/summary.json)、[走廊摘要](test/results/ros1_final/rviz_corridor/summary.json)、[逐帧 CSV](test/results/ros1_final/rviz_corridor/trajectory.csv)。其中净距是独立几何计算的车体到障碍距离，不是 DUNE 输出；优化的 `d_min` 使用软约束，不能作为绝不会被突破的硬停车距离。
+记录：[ROS1 总摘要](../../../test/results/ros1_final/summary.json)、[走廊摘要](../../../test/results/ros1_final/rviz_corridor/summary.json)、[逐帧 CSV](../../../test/results/ros1_final/rviz_corridor/trajectory.csv)。其中净距是独立几何计算的车体到障碍距离，不是 DUNE 输出；优化的 `d_min` 使用软约束，不能作为绝不会被突破的硬停车距离。
 
 ## 结论的适用范围
 

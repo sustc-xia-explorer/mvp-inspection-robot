@@ -1,4 +1,25 @@
-# 工控机 omni 历史与上游调参版对照（2026-10-28）
+# FW-mini NeuPAN C++ / ROS1 全向导航与验证
+
+面向 Ubuntu 20.04 / ROS Noetic 的 FW-mini 固定朝向全向平移规划器。DUNE 用 Eigen 前向推理，NRMP 用 OSQP 求解，规划器运行时不依赖 PyTorch、LibTorch 或 cvxpy。当前默认配置为 **FW-OMNI-LIGHT-TURN-V2**；diff 配置保留为历史回归。
+
+## 从 Git 源码编译与启动
+
+已有 Noetic、Eigen、yaml-cpp、GTest、OSQP 1.x、OsqpEigen 0.11.x 时，在仓库根目录执行。为避免与已解压的离线包混用，此示例选用新的 Git 构建目录：
+
+```bash
+cd neupan_cpp_ros1
+NEUPAN_OMNI_BUILD_ROOT="$HOME/neupan_omni_light_turn_git_build" \
+NEUPAN_OMNI_WS="$HOME/neupan_omni_light_turn_git_ws" \
+  bash tools/build_ipc.sh all
+source ~/neupan_omni_light_turn_git_build/activate.bash
+roslaunch neupan_cpp_ros1 sim_complete.launch
+```
+
+RViz 用 **2D Nav Goal** 设置目标。`sim_complete.launch` 默认读取 `config/fw_mini_omni.yaml`，即 V2；从其他配置切换时仍可显式传入 `config_file`。完整核心回归执行 `bash tools/validate_light_turn.sh core`，结果默认写入 `~/neupan_sim_results/` 的新时间戳目录。
+
+编译脚本优先复用 `~/.local/neupan-noetic` 或 `/usr/local` 的依赖。Git仓库不包含第三方依赖源码；依赖未安装时，需要设置 `NEUPAN_DEPS_SOURCE_ROOT` 指向包含固定版本 osqp、osqp-eigen、qdldl 的源码目录，或使用已提供的离线压缩包。源码编译 OSQP 需要 CMake 3.18+ 的3.x。绘图需要 numpy、matplotlib、PyYAML。
+
+完整模型接口与测试方法见 [ROS1包README](../../../../neupan_cpp_ros1/docs/archive/20261028/README_SIMULATION_20261028.md)，离线包流程见 [工控机导入说明](../../../../neupan_cpp_ros1/docs/archive/20261028/IPC_LIGHT_TURN_V2_CN.md)。以下是本次发布的数据对照与算法说明。
 
 **本次发布默认参数为 `FW-OMNI-LIGHT-TURN-V2`。** 最新工控机 22 场景中，19 个有路场景全部到达并通过连续低速≤1.5 s 验收，三张全局无路图保留为拒绝；RViz 五次走廊选点及一次连续急弯均到达，零碰撞。核心最长低速 0.7 s，真实 ROS1/RViz 记录最长低速约 1.28 s。
 
@@ -29,7 +50,7 @@
 
 新版19个有路场景与开发机V2记录的步数全部对应，逐点XY最大差约1.27×10⁻⁵ m，未发现导入工控机后明显轨迹偏离。最新ROS运行记录中的配置/模型散列与冻结V2和FW-mini权重一致。
 
-![工控机核心对比](test/results/ipc_light_turn_20261028/plots/ipc_core_comparison.png)
+![工控机核心对比](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/plots/ipc_core_comparison.png)
 
 ## 所有可获得的 omni 工控机 ROS1/RViz 会话
 
@@ -46,9 +67,9 @@
 
 走廊交互选点不同（旧六目标、新五目标），因此表中的 46.45→24.80 ms 只是实际会话对比，不能单独用来证明同一路线精度或通过率提高。连续急弯的核心 0.7 s 与 RViz 1.28 s 分属不同积分、调度和采样链路，不能互相覆盖。ROS诊断由世界节点约50 Hz重复采样，耗时按相邻变化的有效 planner_ms 去重；ROS jerk按约50 Hz求导，不与核心100 ms差分的 jerk直接比较。
 
-![V2工控机走廊](test/results/ipc_light_turn_20261028/plots/ipc_v2_corridor.png)
+![V2工控机走廊](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/plots/ipc_v2_corridor.png)
 
-![V2工控机急弯](test/results/ipc_light_turn_20261028/plots/ipc_v2_acute.png)
+![V2工控机急弯](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/plots/ipc_v2_acute.png)
 
 ## 与上游调参版：同一开发机的闭环数据
 
@@ -80,7 +101,7 @@
 
 上游到达标志可能早于实际停车，历史附加核验发现最高残余速度约0.0994 m/s，随后按同一底盘模型制动均安全。该附加22目标核验的停稳平均误差约0.491 cm；不能把上游“标志触发时误差”当成停稳精度，也不能拿它与本轮19场景的其他口径混比。本地核心在正常制动停稳后才报告到达。
 
-![开发机与上游对照](test/results/ipc_light_turn_20261028/plots/developer_upstream_comparison.png)
+![开发机与上游对照](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/plots/developer_upstream_comparison.png)
 
 ## 算法哪里不同，为什么适合当前 FW-mini
 
@@ -95,13 +116,13 @@
 | 正常到达/求解失败 | 正常到达先限制变化率制动，停稳后发arrive；求解失败进入制动 | 路径到达即发arrive并返回零；未解出可返回限幅后的标称控制 | 本地的到达标志更接近停稳，上游要结合执行层检查 |
 | 外形和ROS层 | 当前YAML加载矩形，ROS1 Noetic、XY体坐标输出、虚拟底盘反馈 | 支持YAML自定义凸多边形，ROS2接口及作者哨兵实车工程 | 上游的多边形/实车集成有价值；不等于FW-mini已实车验收 |
 
-实现位置：[本地参考轨迹](core/src/initial_path.cpp)、[本地NRMP](core/src/nrmp.cpp)、[本地执行和到达](core/src/neupan_planner.cpp)；上游对照：[initial_path.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/initial_path.cpp)、[nrmp.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/nrmp.cpp)、[neupan_planner.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/neupan_planner.cpp)。
+实现位置：[本地参考轨迹](../../../../neupan_cpp_ros1/core/src/initial_path.cpp)、[本地NRMP](../../../../neupan_cpp_ros1/core/src/nrmp.cpp)、[本地执行和到达](../../../../neupan_cpp_ros1/core/src/neupan_planner.cpp)；上游对照：[initial_path.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/initial_path.cpp)、[nrmp.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/nrmp.cpp)、[neupan_planner.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/neupan_planner.cpp)。
 
 本轮相对已发布的FULL V1没有重写上述算法；主要改的是预测/PAN/障碍约束预算，以及控制变化代价[12,1]→[16,0.5]。算法差别是本地核心与固定提交上游之间已有的差别。`projected_reference`不能在本地YAML中直接当成`arc_length_sampling`使用，前者不被当前本地核心解析。也不能将全部误差收益归因于某个单独改动：此处尚未做完整消融。
 
 ## 默认参数、复现和证据
 
-当前默认文件：[config/fw_mini_omni.yaml](config/fw_mini_omni.yaml)；冻结快照：[FW-OMNI-LIGHT-TURN-V2](config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。[配置总表](CONFIG_PROFILES_CN.md)保留FULL、LIGHT基准、历史diff、上游调参等全部命名。默认文件和冻结快照不自动同步；仿真保存的planner.yaml才是该次实际参数。
+当前默认文件：[config/fw_mini_omni.yaml](../../../../neupan_cpp_ros1/config/fw_mini_omni.yaml)；冻结快照：[FW-OMNI-LIGHT-TURN-V2](../../../../neupan_cpp_ros1/config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。[配置总表](../../../../neupan_cpp_ros1/docs/archive/20261028/CONFIG_PROFILES_CN.md)保留FULL、LIGHT基准、历史diff、上游调参等全部命名。默认文件和冻结快照不自动同步；仿真保存的planner.yaml才是该次实际参数。
 
 ```bash
 source ~/neupan_omni_light_turn_build/activate.bash
@@ -110,7 +131,7 @@ bash tools/validate_light_turn.sh core
 roslaunch neupan_cpp_ros1 sim_complete.launch
 ```
 
-Git源码在工控机更新后需重新编译；构建与导入见 [IPC_LIGHT_TURN_V2_CN.md](IPC_LIGHT_TURN_V2_CN.md)。RViz默认已选择V2，2D Nav Goal设置终点；其目标话题仍为/neupan_sim/goal。实车档位7的CAN桥接、轮角响应、FAST-LIO同机负载和实车循迹不在本批仿真验收范围。
+Git源码在工控机更新后需重新编译；构建与导入见 [IPC_LIGHT_TURN_V2_CN.md](../../../../neupan_cpp_ros1/docs/archive/20261028/IPC_LIGHT_TURN_V2_CN.md)。RViz默认已选择V2，2D Nav Goal设置终点；其目标话题仍为/neupan_sim/goal。实车档位7的CAN桥接、轮角响应、FAST-LIO同机负载和实车循迹不在本批仿真验收范围。
 
 复核与绘图：
 
@@ -125,9 +146,26 @@ python3 tools/report_omni_versions.py \
   --report /tmp/neupan_omni_comparison.md
 ```
 
-- [审计结果](test/results/ipc_light_turn_20261028/audit/audit.json)、[输入文件SHA256](test/results/ipc_light_turn_20261028/audit/INPUT_SHA256.json)：配置/模型对应、逐样本净距、路径误差、低速、加速度和耗时核查。
-- [原始工控机记录](test/results/ipc_light_turn_20261028/raw/)、[开发机三组原始记录](test/results/ipc_light_turn_20261028/developer_comparison/)：保留失败与无路图；单独标明测试机器。
-- [源码差异与散列](test/results/ipc_light_turn_20261028/algorithm_sources.json)、[无路网格检查](test/results/ipc_light_turn_20261028/audit/no_route_proof.json)：可核对实现和输入。
-- [此前工控机报告](IPC_OMNI_RESULTS_20261027_CN.md)、[本轮参数筛选报告](LIGHT_TURN_TUNING_CN.md)：保留历史，口径以本次对照说明为准。
+- [审计结果](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/audit/audit.json)、[输入文件SHA256](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/audit/INPUT_SHA256.json)：配置/模型对应、逐样本净距、路径误差、低速、加速度和耗时核查。
+- [原始工控机记录](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/raw)、[开发机三组原始记录](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/developer_comparison)：保留失败与无路图；单独标明测试机器。
+- [源码差异与散列](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/algorithm_sources.json)、[无路网格检查](../../../../neupan_cpp_ros1/test/results/ipc_light_turn_20261028/audit/no_route_proof.json)：可核对实现和输入。
+- [此前工控机报告](../../../../neupan_cpp_ros1/docs/archive/20261028/IPC_OMNI_RESULTS_20261027_CN.md)、[本轮参数筛选报告](../../../../neupan_cpp_ros1/docs/archive/20261028/LIGHT_TURN_TUNING_CN.md)：保留历史，口径以本次对照说明为准。
 
 记录能确认参数、模型和保存的输入对应关系，不能单凭结果文件证明工控机CPU型号、编译器版本或二进制来源。本次是静态地图的理想运动学仿真、有限回归集，不宣称任意地图或真实执行器都具有同等表现。
+
+
+## 工程入口与当前边界
+
+| 路径 | 用途 |
+|---|---|
+| `neupan_cpp_ros1/core/` | 当前实际链接的C++核心，omni/diff可配置 |
+| `neupan_cpp_ros1/src/neupan_node.cpp` | ROS1节点、坐标转换、执行反馈和停车保护 |
+| `neupan_cpp_ros1/config/fw_mini_omni.yaml` | 当前默认V2参数 |
+| `neupan_cpp_ros1/config/profiles/` | 全部成套配置编号、冻结快照及来源 |
+| `neupan_cpp_ros1/config/stress/` | 22个专项/随机地图场景 |
+| `neupan_cpp_ros1/tools/` | 构建、工控机复测、审计、绘图与打包工具 |
+| `libneupan/` | 外层历史diff核心；当前ROS1包不链接它 |
+
+omni内部控制为有符号速度与世界行进角 `[v,phi]`，状态为 `[x,y,yaw]`，车身yaw保持当前值；ROS输出体坐标 `Twist.linear.x/linear.y`，`angular.z=0`。当前仿真未包含四轮轮角伺服延迟、滑移、动态障碍及档位7实车执行适配。
+
+代码基于 [NeuPAN Python](https://github.com/hanruihua/NeuPAN) 与 [neupan_cpp](https://github.com/zhangkaiyuan007/neupan_cpp) 适配，保留原作者版权与 [GPL-3.0许可](../../../../LICENSE)。

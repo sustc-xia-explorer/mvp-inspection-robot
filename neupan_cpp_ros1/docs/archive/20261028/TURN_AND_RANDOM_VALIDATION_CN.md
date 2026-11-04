@@ -126,12 +126,12 @@ adjust:
 
 全部位于 `test/results/omni_turns_20261027/`：
 
-- [专项场景总览](test/results/omni_turns_20261027/plots/targeted_overview.png)
-- [全部随机地图总览，包括无路地图](test/results/omni_turns_20261027/plots/random_overview.png)
-- [前后参数对比图](test/results/omni_turns_20261027/plots/targeted_comparison.png)
-- [自动绕同一障碍物的四联图](test/results/omni_turns_20261027/final_core/bar_auto_180.png)
-- [带墙硬直角四联图](test/results/omni_turns_20261027/final_core/hard_90_walled.png)
-- [完整汇总与对比 JSON](test/results/omni_turns_20261027/plots/comparison.json)
+- [专项场景总览](../../../test/results/omni_turns_20261027/plots/targeted_overview.png)
+- [全部随机地图总览，包括无路地图](../../../test/results/omni_turns_20261027/plots/random_overview.png)
+- [前后参数对比图](../../../test/results/omni_turns_20261027/plots/targeted_comparison.png)
+- [自动绕同一障碍物的四联图](../../../test/results/omni_turns_20261027/final_core/bar_auto_180.png)
+- [带墙硬直角四联图](../../../test/results/omni_turns_20261027/final_core/hard_90_walled.png)
+- [完整汇总与对比 JSON](../../../test/results/omni_turns_20261027/plots/comparison.json)
 
 `final_core/<case>.png` 为每个有效闭环的地图/轨迹、速度分量、净距、加速度/jerk；同目录 CSV 保存原始记录，路径 JSON 和 `maps/` 保存输入。三个无路场景无闭环 CSV，在随机总览中明确标记。`baseline/`、`trial_v1/2/3`、`random_trial_v1/` 保存原配置及调参过程，不与最终结果混用。最终结论以 `final_core/`、两组 `ros1_*`、`corridor_regression/` 为准。
 

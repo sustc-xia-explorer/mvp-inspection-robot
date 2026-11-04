@@ -104,7 +104,7 @@ rostopic hz /ctrl_fb
 
 Ctrl+C 结束频率统计后，分别执行 `rostopic echo -n 1 /motor_fb`、`rostopic echo -n 1 /io_fb`。若只有底盘驱动在运行，`ctrl_cmd timeout; sending zero velocity` 仍可出现；它与是否收到 CAN 反馈是两项独立检查。若 `can2` 仍没有原始反馈，保留 `ip -details -statistics link show can2` 和 `candump` 输出继续查供电、接线及终端电阻，暂不使能速度桥接。
 
-该驱动识别的反馈 ID 包括 `18C4D1EF`、`18C4DAEF`、`18C4DBEF`。TX 计数增长或看到 `18C4D1D0` 等本机控制帧，不等于底盘反馈已接通。实车节点会发送电机使能请求，启动顺序见 [硬件说明第 3.7 节](FW_MINI_HARDWARE_CN.md#37-启动底盘驱动接入路径与目标)。
+该驱动识别的反馈 ID 包括 `18C4D1EF`、`18C4DAEF`、`18C4DBEF`。TX 计数增长或看到 `18C4D1D0` 等本机控制帧，不等于底盘反馈已接通。实车节点会发送电机使能请求，启动顺序见 [硬件说明第 3.7 节](FW_MINI_HARDWARE_DIFF_CN.md#37-启动底盘驱动接入路径与目标)。
 
 ## 4. USB 能识别 PEAK，但没有其 SocketCAN 接口
 

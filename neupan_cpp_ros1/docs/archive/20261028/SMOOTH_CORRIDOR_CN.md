@@ -78,7 +78,7 @@ omni_global_planner:
 
 ## 3. 结果与适用范围
 
-[前向对比图](test/results/omni_smooth_20261027/compare_forward.png) 给出同地图、同一 50 Hz 虚拟底盘的轨迹、速度、真实车体净距和合成加速度。
+[前向对比图](../../../test/results/omni_smooth_20261027/compare_forward.png) 给出同地图、同一 50 Hz 虚拟底盘的轨迹、速度、真实车体净距和合成加速度。
 
 对比以同一目标、同一矩形碰撞几何计算，未放宽到达门限，也未缩小车体。初始配置的前向场景为 77.4 s、最小净距 8.70 cm、最大 XY 加速度 0.596 m/s²；推荐配置前向约 68.4 s、最小净距约 20.7 cm、最大 XY 加速度约 0.211 m/s²，jerk 均方根由约 2.427 降至 0.277 m/s³。
 
@@ -169,4 +169,4 @@ roslaunch neupan_cpp_ros1 sim_complete.launch \
 
 本机 ROS1 记录的规划耗时 P95 约 **63.6 ms**，最大约 **107.9 ms**；有个别帧超过 100 ms，本更新不保证每一帧都满足 10 Hz 截止时间。这是本机隔离 ROS1 的结果，尚未作为工控机的新参数实测结果。工控机复测时请同时保留 `planner_ms` 列，以便检查计算余量。
 
-详细数据：[comparison.json](test/results/omni_smooth_20261027/comparison.json)、[ROS1 三目标结果](test/results/omni_smooth_20261027/FINAL_ROS1_SUMMARY.json)、[对比图](test/results/omni_smooth_20261027/compare_forward.png)。
+详细数据：[comparison.json](../../../test/results/omni_smooth_20261027/comparison.json)、[ROS1 三目标结果](../../../test/results/omni_smooth_20261027/FINAL_ROS1_SUMMARY.json)、[对比图](../../../test/results/omni_smooth_20261027/compare_forward.png)。

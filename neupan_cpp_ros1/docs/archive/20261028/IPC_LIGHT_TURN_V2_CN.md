@@ -116,9 +116,9 @@ roslaunch neupan_cpp_ros1 sim_complete.launch \
 
 ## 7. 报告和参数名
 
-- [本次调参结果与曲线](neupan_cpp_ros1/LIGHT_TURN_TUNING_CN.md)
-- [配置编号和修改位置](neupan_cpp_ros1/CONFIG_PROFILES_CN.md)
-- [本次开发机对照结果](neupan_cpp_ros1/test/results/light_turn_20261028/)
+- [本次调参结果与曲线](../../../neupan_cpp_ros1/LIGHT_TURN_TUNING_CN.md)
+- [配置编号和修改位置](../../../neupan_cpp_ros1/CONFIG_PROFILES_CN.md)
+- [本次开发机对照结果](../../../neupan_cpp_ros1/test/results/light_turn_20261028)
 - `SOURCE_VERSIONS.json` / `MANIFEST.sha256`：依赖版本、默认参数与所有文件哈希。
 
 报告中旧默认入口的描述反映调参时的开发机状态；本分发包以本说明及 `SOURCE_VERSIONS.json` 为准，默认已改为 V2。原始核心算法、模型及各版本参数快照保持一致。此次包用于核心/RViz 仿真，档位 7 的实车 CAN 桥接仍是独立的后续工作。

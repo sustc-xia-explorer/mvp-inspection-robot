@@ -18,7 +18,7 @@
 
 `dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8`
 
-检查内容包括 CSV 行数、最终位姿、到达事件、地图内容、参数/模型散列、实际速度、速度/方向变化率、逐样本真实矩形净距、车身 yaw、跟踪阶段的求解状态、异常急停和目标间的停顿。核心测试地图也与 `config/stress/` 逐一比较。输入文件清单及散列保存在 [INPUT_SHA256.json](test/results/ipc_omni_20261027/audit/INPUT_SHA256.json)。这能确认保存的参数与输入对应关系，不能仅凭结果文件证明编译器版本或二进制构建来源。
+检查内容包括 CSV 行数、最终位姿、到达事件、地图内容、参数/模型散列、实际速度、速度/方向变化率、逐样本真实矩形净距、车身 yaw、跟踪阶段的求解状态、异常急停和目标间的停顿。核心测试地图也与 `config/stress/` 逐一比较。输入文件清单及散列保存在 [INPUT_SHA256.json](../../../test/results/ipc_omni_20261027/audit/INPUT_SHA256.json)。这能确认保存的参数与输入对应关系，不能仅凭结果文件证明编译器版本或二进制构建来源。
 
 核心逐点轨迹与上一轮开发机结果的最大 XY 差异约 **5.23×10⁻⁶ m**，未发现移植到工控机后出现轨迹偏离。独立重算的车体几何净距与 CSV 记录在浮点误差内一致。
 
@@ -32,9 +32,9 @@
 - 19 次有效闭环最小净距 **17.90 cm**；无碰撞、无求解失败。最大控制量变化率为 **0.20 m/s²、0.80 rad/s**，最大速度不超过 **0.18 m/s**。
 - 三张无路地图再次由不带启发式的网格洪泛搜索核对；当前保守网格中起终点确实不连通，不代表对所有连续几何路径的物理不可行性证明。
 
-![工控机全部随机地图](test/results/ipc_omni_20261027/plots/random_overview.png)
+![工控机全部随机地图](../../../test/results/ipc_omni_20261027/plots/random_overview.png)
 
-完整结果：[核心 summary.json](test/results/ipc_omni_20261027/raw/omni_turns_ipc/stress_core/summary.json)、[无路检查](test/results/ipc_omni_20261027/audit/no_route_proof.json)。
+完整结果：[核心 summary.json](../../../test/results/ipc_omni_20261027/raw/omni_turns_ipc/stress_core/summary.json)、[无路检查](../../../test/results/ipc_omni_20261027/audit/no_route_proof.json)。
 
 ## 4. 工控机 ROS1/RViz 实测
 
@@ -55,17 +55,17 @@
 
 ### 原走廊：六目标
 
-![工控机原走廊六目标](test/results/ipc_omni_20261027/plots/ipc_corridor.png)
+![工控机原走廊六目标](../../../test/results/ipc_omni_20261027/plots/ipc_corridor.png)
 
 ### 同一障碍物两侧切换
 
-![工控机绕同一障碍物](test/results/ipc_omni_20261027/plots/ipc_bar.png)
+![工控机绕同一障碍物](../../../test/results/ipc_omni_20261027/plots/ipc_bar.png)
 
 ### 带墙直角及再次选点
 
-![工控机带墙直角交互](test/results/ipc_omni_20261027/plots/ipc_hard90_interactive.png)
+![工控机带墙直角交互](../../../test/results/ipc_omni_20261027/plots/ipc_hard90_interactive.png)
 
-[自动硬直角四联图](test/results/ipc_omni_20261027/plots/ipc_hard90_auto.png)。
+[自动硬直角四联图](../../../test/results/ipc_omni_20261027/plots/ipc_hard90_auto.png)。
 
 ## 5. 数据与复核工具
 

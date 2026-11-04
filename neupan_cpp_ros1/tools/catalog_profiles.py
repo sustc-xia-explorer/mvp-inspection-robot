@@ -122,7 +122,7 @@ def main():
  '```','',
  f'共收录 {sum(len(r["source_files"]) for r in entries)} 个来源文件，按核心与参数内容去重为 {len(entries)} 套。完整编号和来源映射见 [index.yaml](index.yaml) 与 [all_profiles.csv](all_profiles.csv)。非主配置统一使用 TRIAL-核心-内容哈希编号；原试验名仍保留在 name/source_files 中，可搜索 rv16_rd0p5、q6_a012_w04 等旧名称。','',
  '扫描范围为项目主目录和本次性能/上游/急弯调参实验的配置；地图、场景 YAML、旧导出包副本单独保留，不重复作为规划器配置编号。','',
- '参数字段的中文名称与单位见 [CONFIG_PROFILES_CN.md](../../CONFIG_PROFILES_CN.md)。']
+ '本次参数和单位见 [FW_OMNI_LIGHT_TURN_V2_CN.md](../../../FW_OMNI_LIGHT_TURN_V2_CN.md)，完整历史字段解释见 [归档](../../docs/archive/20261028/CONFIG_PROFILES_CN.md)。']
  (out/'README.md').write_text('\n'.join(lines)+'\n')
  print(json.dumps(dict(named_profiles=len(entries),source_files=sum(len(r['source_files']) for r in entries),major_profiles=major,registry=str(out/'index.yaml')),ensure_ascii=False))
 

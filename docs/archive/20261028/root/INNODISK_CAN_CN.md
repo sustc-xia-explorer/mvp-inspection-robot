@@ -56,7 +56,7 @@ Linux/ExUC_SocketCAN_driver_v3.10_utility_v3.6_20260901.zip
 
 该包 `Release_Note.txt` 包含 Linux 5.14 及以后 TTY API 的适配。本地已用隔离的 **5.15.0-139-generic 内核头文件**完成模块和 64 位工具编译，输出 `emuc2socketcan.ko`、`emucd_64`；模块 `vermagic` 为 `5.15.0-139-generic SMP mod_unload modversions`。
 
-这是编译验证，尚未在工控机加载或验证 CAN 收发。本地使用的头文件来自 Ubuntu 22.04 的 `5.15.0-139.149` 包，与 Ubuntu 20.04 HWE 包的构建环境可能不同，**请在工控机上编译，不复制本地生成的 `.ko` 使用**。核对记录见 [驱动准备记录](docs/results/innodisk_can_preparation_20261024.json)。
+这是编译验证，尚未在工控机加载或验证 CAN 收发。本地使用的头文件来自 Ubuntu 22.04 的 `5.15.0-139.149` 包，与 Ubuntu 20.04 HWE 包的构建环境可能不同，**请在工控机上编译，不复制本地生成的 `.ko` 使用**。核对记录见 [驱动准备记录](../../../results/innodisk_can_preparation_20261024.json)。
 
 ## 3. 在工控机编译
 
@@ -176,7 +176,7 @@ timeout 10s candump can0 can1
 
 ## 5. 继续使用现有 FW-mini ROS 驱动
 
-确认底盘持续反馈后，回到 [硬件接入说明第 3.7 节](FW_MINI_HARDWARE_CN.md#37-启动底盘驱动接入路径与目标)。现有驱动启动后会按当前配置发送驱动/转向电机使能请求，先按该节完成架空、控制权及零指令检查，再使能速度桥接。
+确认底盘持续反馈后，回到 [硬件接入说明第 3.7 节](FW_MINI_HARDWARE_DIFF_CN.md#37-启动底盘驱动接入路径与目标)。现有驱动启动后会按当前配置发送驱动/转向电机使能请求，先按该节完成架空、控制权及零指令检查，再使能速度桥接。
 
 ```bash
 source ~/neupan_noetic_build/activate.bash

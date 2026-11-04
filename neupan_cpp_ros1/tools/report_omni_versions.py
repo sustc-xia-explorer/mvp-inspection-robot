@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the audited IPC history and developer/upstream comparison."""
 from pathlib import Path
-import argparse,json,sys
+import argparse,json,sys,os,re
 import matplotlib
 matplotlib.use('Agg')
 import matplotlib.pyplot as plt
@@ -117,10 +117,10 @@ def main():
       '实现位置：[本地参考轨迹](core/src/initial_path.cpp)、[本地NRMP](core/src/nrmp.cpp)、[本地执行和到达](core/src/neupan_planner.cpp)；上游对照：[initial_path.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/initial_path.cpp)、[nrmp.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/nrmp.cpp)、[neupan_planner.cpp](https://github.com/zhangkaiyuan007/neupan_cpp/blob/074718d4a75c5ce83a4b436d6136500124f5782f/libneupan/src/neupan_planner.cpp)。','',
       '本轮相对已发布的FULL V1没有重写上述算法；主要改的是预测/PAN/障碍约束预算，以及控制变化代价[12,1]→[16,0.5]。算法差别是本地核心与固定提交上游之间已有的差别。`projected_reference`不能在本地YAML中直接当成`arc_length_sampling`使用，前者不被当前本地核心解析。也不能将全部误差收益归因于某个单独改动：此处尚未做完整消融。','',
       '## 默认参数、复现和证据','',
-      '当前默认文件：[config/fw_mini_omni.yaml](config/fw_mini_omni.yaml)；冻结快照：[FW-OMNI-LIGHT-TURN-V2](config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。[配置总表](CONFIG_PROFILES_CN.md)保留FULL、LIGHT基准、历史diff、上游调参等全部命名。默认文件和冻结快照不自动同步；仿真保存的planner.yaml才是该次实际参数。','',
+      '当前默认文件：[config/fw_mini_omni.yaml](config/fw_mini_omni.yaml)；冻结快照：[FW-OMNI-LIGHT-TURN-V2](config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。[配置总表](../FW_OMNI_LIGHT_TURN_V2_CN.md)保留FULL、LIGHT基准、历史diff、上游调参等全部命名。默认文件和冻结快照不自动同步；仿真保存的planner.yaml才是该次实际参数。','',
       '```bash','source ~/neupan_omni_light_turn_build/activate.bash','cd "$(rospack find neupan_cpp_ros1)"',
       'bash tools/validate_light_turn.sh core','roslaunch neupan_cpp_ros1 sim_complete.launch','```','',
-      'Git源码在工控机更新后需重新编译；构建与导入见 [IPC_LIGHT_TURN_V2_CN.md](IPC_LIGHT_TURN_V2_CN.md)。RViz默认已选择V2，2D Nav Goal设置终点；其目标话题仍为/neupan_sim/goal。实车档位7的CAN桥接、轮角响应、FAST-LIO同机负载和实车循迹不在本批仿真验收范围。','',
+      'Git源码在工控机更新后需重新编译；构建与导入见 [IPC_LIGHT_TURN_V2_CN.md](../FW_MINI_HARDWARE_CN.md)。RViz默认已选择V2，2D Nav Goal设置终点；其目标话题仍为/neupan_sim/goal。实车档位7的CAN桥接、轮角响应、FAST-LIO同机负载和实车循迹不在本批仿真验收范围。','',
       '复核与绘图：','',
       '```bash',
       'python3 tools/audit_omni_versions.py '+chr(92),
@@ -131,9 +131,15 @@ def main():
       '  --results test/results/ipc_light_turn_20261028 '+chr(92),
       '  --audit /tmp/neupan_omni_audit/audit.json '+chr(92),
       '  --report /tmp/neupan_omni_comparison.md','```','',
-      '- [审计结果]('+base+'audit/audit.json)、[输入文件SHA256]('+base+'audit/INPUT_SHA256.json)：配置/模型对应、逐样本净距、路径误差、低速、加速度和耗时核查。','- [原始工控机记录]('+base+'raw/)、[开发机三组原始记录]('+base+'developer_comparison/)：保留失败与无路图；单独标明测试机器。','- [源码差异与散列]('+base+'algorithm_sources.json)、[无路网格检查]('+base+'audit/no_route_proof.json)：可核对实现和输入。','- [此前工控机报告](IPC_OMNI_RESULTS_20261027_CN.md)、[本轮参数筛选报告](LIGHT_TURN_TUNING_CN.md)：保留历史，口径以本次对照说明为准。','',
+      '- [审计结果]('+base+'audit/audit.json)、[输入文件SHA256]('+base+'audit/INPUT_SHA256.json)：配置/模型对应、逐样本净距、路径误差、低速、加速度和耗时核查。','- [原始工控机记录]('+base+'raw/)、[开发机三组原始记录]('+base+'developer_comparison/)：保留失败与无路图；单独标明测试机器。','- [源码差异与散列]('+base+'algorithm_sources.json)、[无路网格检查]('+base+'audit/no_route_proof.json)：可核对实现和输入。','- [此前工控机报告](docs/archive/20261028/IPC_OMNI_RESULTS_20261027_CN.md)、[本轮参数筛选报告](docs/archive/20261028/LIGHT_TURN_TUNING_CN.md)：保留历史，口径以本次对照说明为准。','',
       '记录能确认参数、模型和保存的输入对应关系，不能单凭结果文件证明工控机CPU型号、编译器版本或二进制来源。本次是静态地图的理想运动学仿真、有限回归集，不宣称任意地图或真实执行器都具有同等表现。','']
-    a.report.write_text('\n'.join(lines).rstrip()+'\n')
+    markdown='\n'.join(lines).rstrip()+'\n'
+    def rebase(match):
+        target=match.group(1)
+        if target.startswith(('http:','https:','#')):return match.group(0)
+        return ']('+os.path.relpath((ROOT/target).resolve(),a.report.resolve().parent)+')'
+    markdown=re.sub(r'\]\(([^)]+)\)',rebase,markdown)
+    a.report.write_text(markdown)
     print(json.dumps(dict(report=str(a.report),plots=str(plots),ipc_mean_reduction_percent=reduction,new_ros_goals=sum(r['arrived'] for r in ipc_new.values())),ensure_ascii=False))
 
 if __name__=='__main__':main()

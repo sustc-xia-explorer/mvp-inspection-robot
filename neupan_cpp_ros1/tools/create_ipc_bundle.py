@@ -33,7 +33,7 @@ def main():
     p.add_argument('--name',required=True)
     p.add_argument('--deps',type=Path,required=True)
     p.add_argument('--source-versions',type=Path,required=True)
-    p.add_argument('--readme',type=Path,default=PKG/'IPC_BUNDLE_CN.md')
+    p.add_argument('--readme',type=Path,default=PKG.parent/'FW_MINI_HARDWARE_CN.md')
     a=p.parse_args()
     if Path(a.name).name!=a.name or a.name in ('','.','..'):
         p.error('--name must be one directory name')
@@ -50,11 +50,18 @@ def main():
     for name in ('osqp','osqp-eigen','qdldl'):
         copy_tree(a.deps/name,stage/'deps'/name)
     shutil.copy2(PKG.parent/'LICENSE',stage/'LICENSE')
+    for filename in ('README.md','FW_MINI_HARDWARE_CN.md','FW_OMNI_LIGHT_TURN_V2_CN.md'):
+        if (PKG.parent/filename).is_file():shutil.copy2(PKG.parent/filename,stage/filename)
+    if (PKG.parent/'docs').is_dir():copy_tree(PKG.parent/'docs',stage/'docs')
     shutil.copy2(a.readme,stage/'README_IPC_CN.md')
     versions=json.loads(a.source_versions.read_text())
     versions.update(bundle=a.name,package='neupan_cpp_ros1',kinematics=['omni','diff'],
                     source_only=True,core='neupan_cpp_ros1/core',
-                    validation='neupan_cpp_ros1/TURN_AND_RANDOM_VALIDATION_CN.md',
+                    validation='FW_MINI_HARDWARE_CN.md',
+                    hardware_adapter='neupan_cpp_ros1/scripts/fw_mini_hardware_bridge.py',
+                    hardware_gear='required measured parameter; not inferred from RC mode',
+                    hardware_speed_limit_mps=0.05,
+                    build_root='~/neupan_omni_hardware_build',workspace='~/neupan_omni_hardware_ws',
                     profile='neupan_cpp_ros1/config/fw_mini_omni.yaml',
                     profile_sha256=hashlib.sha256((PKG/'config/fw_mini_omni.yaml').read_bytes()).hexdigest())
     (stage/'SOURCE_VERSIONS.json').write_text(json.dumps(versions,indent=2)+'\n')

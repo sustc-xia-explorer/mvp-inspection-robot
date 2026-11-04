@@ -1,0 +1,168 @@
+{
+  "documents": [
+    {
+      "original": "README_DIFF_ARCHIVE_CN.md",
+      "archived": "docs/archive/20261028/root/README_DIFF_ARCHIVE_CN.md",
+      "original_sha256": "acf51003d0b4e14cdcd92ec09b10e868ade007f2074ef7fbf6cd7a1c256f9cd1",
+      "archived_sha256": "969870c8d129fdc82b7b2e51bc47ab6435c866756c5d0c0c6b6b0ef3528bfa90"
+    },
+    {
+      "original": "INNODISK_CAN_CN.md",
+      "archived": "docs/archive/20261028/root/INNODISK_CAN_CN.md",
+      "original_sha256": "42d3f0e6fe295916411127bdc01298623d1983506c10f3106b9779b95abdeb43",
+      "archived_sha256": "cbb7f597a85ab618736e406f8e3d59fb4f7d676c542e096c7e8e24e7caf08556"
+    },
+    {
+      "original": "README.md",
+      "archived": "docs/archive/20261028/root/README_SIMULATION_20261028.md",
+      "original_sha256": "e52fe6923bb2dabab8b0f6412da415cf0ca4723bcf1af0344d0d3697af4a15ef",
+      "archived_sha256": "f8e1bc70419f8acbe2f4c52bec9bb00de118dfa8829a9d0a37854d8e6f88cded"
+    },
+    {
+      "original": "README_en.md",
+      "archived": "docs/archive/20261028/root/README_en.md",
+      "original_sha256": "e3cb295c07e06b143d932b29353ee81c77c7bf7bf4d3552e6df83354135a772d",
+      "archived_sha256": "e3cb295c07e06b143d932b29353ee81c77c7bf7bf4d3552e6df83354135a772d"
+    },
+    {
+      "original": "ACCELERATION_VALIDATION_CN.md",
+      "archived": "docs/archive/20261028/root/ACCELERATION_VALIDATION_CN.md",
+      "original_sha256": "a49a4449decb402a9a909c1b7d27f0fe6c7c87733de3a4c9e9289400a098301c",
+      "archived_sha256": "31b26ee4a606859aa21064ae29ac1767c2d713612ac8a7ea1f3437c8471b1e97"
+    },
+    {
+      "original": "RVIZ_SIMULATION_CN.md",
+      "archived": "docs/archive/20261028/root/RVIZ_SIMULATION_CN.md",
+      "original_sha256": "9210d10dd723408ef7af2d3228aca09ca195c03c38ad96d3ad23e7b14b962746",
+      "archived_sha256": "9210d10dd723408ef7af2d3228aca09ca195c03c38ad96d3ad23e7b14b962746"
+    },
+    {
+      "original": "VALIDATION_CN.md",
+      "archived": "docs/archive/20261028/root/VALIDATION_CN.md",
+      "original_sha256": "0e7990081f3513931c66600956c4d076b74d969aa7e25af8bbb459da2703bc6e",
+      "archived_sha256": "0e7990081f3513931c66600956c4d076b74d969aa7e25af8bbb459da2703bc6e"
+    },
+    {
+      "original": "IPC_RESULTS_ANALYSIS_CN.md",
+      "archived": "docs/archive/20261028/root/IPC_RESULTS_ANALYSIS_CN.md",
+      "original_sha256": "fb2cd7f978380569714e15e271c7cda8762aec81dcf2d0944181bb539fa818ee",
+      "archived_sha256": "fb2cd7f978380569714e15e271c7cda8762aec81dcf2d0944181bb539fa818ee"
+    },
+    {
+      "original": "DIFF_ARCHIVE_CN.md",
+      "archived": "docs/archive/20261028/root/DIFF_ARCHIVE_CN.md",
+      "original_sha256": "94e786145d6ef5817b6aa6ce7ddf8ac70b6b7cfc0f47c1fa89b8bdd631ae3815",
+      "archived_sha256": "19f7ff403b3f6164ed97ccbdb7a9db37a7e0de77065122b9fe0d4733a9a2e298"
+    },
+    {
+      "original": "IPC_RESULTS_20261021_CN.md",
+      "archived": "docs/archive/20261028/root/IPC_RESULTS_20261021_CN.md",
+      "original_sha256": "3d459d6ff352362e012967cdbc38b3f39df0cf8d9d1db8ef970139b28e1fc8ba",
+      "archived_sha256": "e072645b85497ffa552778fdc0f3370eb54441602525bfff5eacde626a65efbd"
+    },
+    {
+      "original": "SIMULATION_VALIDATION_CN.md",
+      "archived": "docs/archive/20261028/root/SIMULATION_VALIDATION_CN.md",
+      "original_sha256": "49b26dd4ae2db377c8f46d702fe41e810c9334226b1fd38f10e3d4a8b17926e0",
+      "archived_sha256": "49b26dd4ae2db377c8f46d702fe41e810c9334226b1fd38f10e3d4a8b17926e0"
+    },
+    {
+      "original": "ARRIVAL_THRESHOLD_ANALYSIS_CN.md",
+      "archived": "docs/archive/20261028/root/ARRIVAL_THRESHOLD_ANALYSIS_CN.md",
+      "original_sha256": "b573d6e0127d916c076c02e1ba7392396275b6de602bfb9add2ccecccfc9ec85",
+      "archived_sha256": "b573d6e0127d916c076c02e1ba7392396275b6de602bfb9add2ccecccfc9ec85"
+    },
+    {
+      "original": "FW_MINI_HARDWARE_CN.md",
+      "archived": "docs/archive/20261028/root/FW_MINI_HARDWARE_DIFF_CN.md",
+      "original_sha256": "28ca9d4fdaff51e9ddc00a3ebbeb018ec0ac94e6d631dd1a7399b76ae8e69c43",
+      "archived_sha256": "2a66ebf88116ce2f07490e02516183910a224ae5a2b152890e68d0da92ba759d"
+    },
+    {
+      "original": "OMNI_ADAPTATION_CN.md",
+      "archived": "docs/archive/20261028/root/OMNI_ADAPTATION_CN.md",
+      "original_sha256": "3ea4e80804e9a96f2019fef38c9ebe9dc56b9276361108b1931a831df6c7616f",
+      "archived_sha256": "5ece64b8b8dd88d86822b1179ffd0b1a7a26e4d1301880ab66f94ad09631e810"
+    },
+    {
+      "original": "PCAN_CAN_CN.md",
+      "archived": "docs/archive/20261028/root/PCAN_CAN_CN.md",
+      "original_sha256": "cf619bc3469fa9ff4912a4ecd8b87f8a11af2064a8407132c1169e3821f5c8cb",
+      "archived_sha256": "24feadde95827830dd67e99327d50f99b8ef8210d157cfd5052bf82524a9cdd2"
+    },
+    {
+      "original": "PARAMETER_TUNING_CN.md",
+      "archived": "docs/archive/20261028/root/PARAMETER_TUNING_CN.md",
+      "original_sha256": "fdd41d7d18b3db61387840eceadfca2f42eeb39304eefb60b4e5770c2c6e930a",
+      "archived_sha256": "6adae0f51b0f1779b580e13a37660a0c432f8396cce743728a23fecc926ab437"
+    },
+    {
+      "original": "NOETIC_SETUP_CN.md",
+      "archived": "docs/archive/20261028/root/NOETIC_SETUP_CN.md",
+      "original_sha256": "add9f0b5b6e5868325e7a229ceae6488a517dbc2f0ab8a62f408b39e8652707e",
+      "archived_sha256": "f0353c53b0f6c06c922ad564562121dc461326b12dbc2d044e0dcc689b6f1596"
+    },
+    {
+      "original": "neupan_cpp_ros1/LIGHT_TURN_TUNING_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/LIGHT_TURN_TUNING_CN.md",
+      "original_sha256": "8bbd45ca807d7e41599ba369786442c6a1489437270051515b1250f94ad0f43e",
+      "archived_sha256": "c384e3bc6c06ed5d7fb1d46a8da1dd1efe2dd36222a6aee106a56a9ad47dbcf3"
+    },
+    {
+      "original": "neupan_cpp_ros1/CONFIG_PROFILES_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/CONFIG_PROFILES_CN.md",
+      "original_sha256": "096c4694879f8686af7d2ca9693f9072830efd9c905536fb024a8cb4e447d369",
+      "archived_sha256": "9843e035ec4b4454efe77f6f93f0098138d25cd7ef983657d09888d8dda0dff5"
+    },
+    {
+      "original": "neupan_cpp_ros1/README.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/README_SIMULATION_20261028.md",
+      "original_sha256": "da883a447ec19a53d2e447bf464040747d793a10a270bdb181311ac963d7bf69",
+      "archived_sha256": "ea74a6ee2fdaf1fe998ee885b80f1029ff7025d426a31296d0ea345db66846b7"
+    },
+    {
+      "original": "neupan_cpp_ros1/OMNI_VALIDATION_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/OMNI_VALIDATION_CN.md",
+      "original_sha256": "36177dadf4fe837e38431fb3f19fb3057f463720b804dcacfa674d0124edecea",
+      "archived_sha256": "876139a0b4d8dd35d958bc7a168be43cafb63e8f46d68b94c54ab1d27c112638"
+    },
+    {
+      "original": "neupan_cpp_ros1/SMOOTH_CORRIDOR_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/SMOOTH_CORRIDOR_CN.md",
+      "original_sha256": "3d99aade27fe5f594d18b612bcd59144cdbd2adcdbc008ab846532464e579b52",
+      "archived_sha256": "5df4bc6fc0660dedb161d6bdb35898cd351494f4fe23f6a55f350b1f9fb9e895"
+    },
+    {
+      "original": "neupan_cpp_ros1/IPC_OMNI_COMPARISON_20261028_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/IPC_OMNI_COMPARISON_20261028_CN.md",
+      "original_sha256": "e24161e2873d58ba24e52a0a1f2273ceabf97cb767c5830a0b3d344736f0e886",
+      "archived_sha256": "8ab7a47c35e02c62027165d161365df3675215a82d40da69c13177967118a23e"
+    },
+    {
+      "original": "neupan_cpp_ros1/IPC_OMNI_RESULTS_20261027_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/IPC_OMNI_RESULTS_20261027_CN.md",
+      "original_sha256": "2c3729842f7ce38fcccf3be81f9aa716c231e2e282af8134dbf91989602d8160",
+      "archived_sha256": "4aab42573cadcf274ff1ca2fd7b69837ade8a6553cac4e1a1585f3b959c633f5"
+    },
+    {
+      "original": "neupan_cpp_ros1/IPC_BUNDLE_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/IPC_BUNDLE_CN.md",
+      "original_sha256": "14705179214a9571e7884cea727256837add984e9ee721a75cf9738e7b8d5d17",
+      "archived_sha256": "14705179214a9571e7884cea727256837add984e9ee721a75cf9738e7b8d5d17"
+    },
+    {
+      "original": "neupan_cpp_ros1/TURN_AND_RANDOM_VALIDATION_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/TURN_AND_RANDOM_VALIDATION_CN.md",
+      "original_sha256": "c55a56d95dd8f3c91e98ed108dc35dc67a3307e233b68f031ee8a986363ea03d",
+      "archived_sha256": "c34fc6ff77a0a90e3a22cd63b9505785e106bc3b50676bc4083bb9e663383b51"
+    },
+    {
+      "original": "neupan_cpp_ros1/IPC_LIGHT_TURN_V2_CN.md",
+      "archived": "neupan_cpp_ros1/docs/archive/20261028/IPC_LIGHT_TURN_V2_CN.md",
+      "original_sha256": "a43c5509e0ac5516ba10cf85844c37e0ab410261937f7305043ca5adfd7d5c51",
+      "archived_sha256": "0ff8fc2477158202973ac5dc3b7b15411f5b147e5edfd1f6acb2279290e8a6a2"
+    }
+  ],
+  "rebased_links": true,
+  "original_snapshot": "original_markdown.tar.gz"
+}

@@ -1,0 +1,21 @@
+{
+  "passed": true,
+  "private_master": "http://127.0.0.1:50691",
+  "namespace": "/fw_omni_transport_10027",
+  "samples": 511,
+  "cartesian_xy_mapping": true,
+  "omni_wz_zero": true,
+  "vector_speed_cap": 0.05,
+  "command_loss_latched_stop": true,
+  "ctrl_loss_latched_stop": true,
+  "io_loss_latched_stop": true,
+  "chassis_estop": true,
+  "manual_override_stop": true,
+  "gear_mismatch_rejected": true,
+  "measured_angular_units": "rad/s",
+  "low_speed_probe": true,
+  "multiple_command_publishers_rejected": true,
+  "max_normal_speed_rate": 0.19938172723441072,
+  "max_normal_direction_rate": 0.797355729186014,
+  "note": "Mock chassis messages only. Gear 7 is an isolated serialization test value, not a firmware recommendation."
+}

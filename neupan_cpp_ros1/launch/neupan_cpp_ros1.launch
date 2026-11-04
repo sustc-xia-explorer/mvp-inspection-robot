@@ -9,6 +9,7 @@
   <arg name="cmd_topic" default="/neupan_cmd_vel" />
   <arg name="applied_cmd_topic" default="" />
   <arg name="control_rate" default="10.0" />
+  <arg name="marker_z" default="1.0" />
   <node pkg="neupan_cpp_ros1" type="neupan_node" name="neupan_node" output="screen">
     <param name="config_file" value="$(arg config_file)" />
     <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
@@ -17,6 +18,7 @@
     <param name="lidar_frame" value="$(arg lidar_frame)" />
     <param name="applied_cmd_topic" value="$(arg applied_cmd_topic)" />
     <param name="control_rate" value="$(arg control_rate)" />
+    <param name="marker_z" value="$(arg marker_z)" />
     <param name="scan_timeout" value="0.5" />
     <param name="pose_timeout" value="0.5" />
     <param name="solver_fail_grace" value="0" />

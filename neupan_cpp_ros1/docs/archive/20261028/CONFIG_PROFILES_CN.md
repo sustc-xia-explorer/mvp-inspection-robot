@@ -1,6 +1,6 @@
 # FW-mini 参数配置命名与修改位置
 
-成套规划参数统一归档到 **`config/profiles/`**。编号、中文名、运行核心、冻结参数文件与所有原始来源，见 [配置总表](config/profiles/README.md)、[机器可读索引](config/profiles/index.yaml) 和 [CSV 来源映射](config/profiles/all_profiles.csv)。原文件保留，地图与场景不混作规划器配置。
+成套规划参数统一归档到 **`config/profiles/`**。编号、中文名、运行核心、冻结参数文件与所有原始来源，见 [配置总表](../../../config/profiles/README.md)、[机器可读索引](../../../config/profiles/index.yaml) 和 [CSV 来源映射](../../../config/profiles/all_profiles.csv)。原文件保留，地图与场景不混作规划器配置。
 
 ## 日常使用的名称
 

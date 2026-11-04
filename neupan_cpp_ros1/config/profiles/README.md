@@ -36,4 +36,6 @@ roslaunch neupan_cpp_ros1 sim_complete.launch \
 
 扫描范围为项目主目录和本次性能/上游/急弯调参实验的配置；地图、场景 YAML、旧导出包副本单独保留，不重复作为规划器配置编号。
 
-参数字段的中文名称与单位见 [CONFIG_PROFILES_CN.md](../../CONFIG_PROFILES_CN.md)。
+参数字段的中文名称与单位见 [CONFIG_PROFILES_CN.md](../../docs/archive/20261028/CONFIG_PROFILES_CN.md)。
+
+本次实机参数见 [FW-OMNI-LIGHT-TURN-V2说明](../../../FW_OMNI_LIGHT_TURN_V2_CN.md)。

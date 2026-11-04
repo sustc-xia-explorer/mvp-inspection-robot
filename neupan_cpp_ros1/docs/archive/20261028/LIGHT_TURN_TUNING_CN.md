@@ -14,7 +14,7 @@
 |---|---|---|
 | `adjust.control_change_weight` | `[12.0, 1.0]` | `[16.0, 0.5]` |
 
-完整参数命名为 **`FW-OMNI-LIGHT-TURN-V2`**，见 [fw_mini_omni_light_turn_v2.yaml](config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。基准命名为 `FW-OMNI-LIGHT-V1`。此配置可直接配当前 ROS1 本地核心，不需要上游 projected_reference 或算法移植。
+完整参数命名为 **`FW-OMNI-LIGHT-TURN-V2`**，见 [fw_mini_omni_light_turn_v2.yaml](../../../config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml)。基准命名为 `FW-OMNI-LIGHT-V1`。此配置可直接配当前 ROS1 本地核心，不需要上游 projected_reference 或算法移植。
 
 第一项提高对速度跳变的惩罚，第二项放松对行进方向改变的惩罚。这允许急弯中更及时地改变平移方向，减少为等待方向跟上而反复降至接近零速的情况；这是本组对照支持的解释，不是任意地图都能通过的保证。方向变化率硬限值仍为 0.8 rad/s。
 
@@ -63,14 +63,14 @@
 
 本次耗时是当前开发机 i7-13620H / Release C++ 闭环，同轮串行交替测试；未进行工控机或实机新实测。地图是既有回归集，不宣称新的盲测或全局最优。
 
-![全场景比较](test/results/light_turn_20261028/all_scenes_comparison.png)
+![全场景比较](../../../test/results/light_turn_20261028/all_scenes_comparison.png)
 
-![急弯轨迹与速度](test/results/light_turn_20261028/turns_and_speeds.png)
+![急弯轨迹与速度](../../../test/results/light_turn_20261028/turns_and_speeds.png)
 
-命名与参数位置见 [CONFIG_PROFILES_CN.md](CONFIG_PROFILES_CN.md)、[配置总表](config/profiles/README.md) 和 [index.yaml](config/profiles/index.yaml)。旧来源均保留；不同核心下同一 YAML 不合并为同一运行配置。
+命名与参数位置见 [CONFIG_PROFILES_CN.md](CONFIG_PROFILES_CN.md)、[配置总表](../../../config/profiles/README.md) 和 [index.yaml](../../../config/profiles/index.yaml)。旧来源均保留；不同核心下同一 YAML 不合并为同一运行配置。
 
-- 本包内的 [结果目录](test/results/light_turn_20261028/) 保存汇总、两组验证结果、筛选结果、输入哈希和两张对照图。
-- [aggregate.json](test/results/light_turn_20261028/aggregate.json) / [per_case_comparison.csv](test/results/light_turn_20261028/per_case_comparison.csv) / [parameter_changes.json](test/results/light_turn_20261028/parameter_changes.json) 可核对表中指标。
+- 本包内的 [结果目录](../../../test/results/light_turn_20261028) 保存汇总、两组验证结果、筛选结果、输入哈希和两张对照图。
+- [aggregate.json](../../../test/results/light_turn_20261028/aggregate.json) / [per_case_comparison.csv](../../../test/results/light_turn_20261028/per_case_comparison.csv) / [parameter_changes.json](../../../test/results/light_turn_20261028/parameter_changes.json) 可核对表中指标。
 - 开发机完整原始数据位于 `/home/xiapilang/work/neupan_local_light_turn_tuning_20261028/`：`stage1/`、`stage2/` 保存筛选 CSV，`validation/`、`corridor/` 保存完整轨迹、路径、日志和四联图；`tune_light.py`、`report_light.py` 记录筛选及审计流程。
 
 ## 工控机复测入口

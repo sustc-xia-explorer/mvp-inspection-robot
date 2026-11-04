@@ -10,7 +10,7 @@
 
 ## 1. 选定参数与入口
 
-完整文件：[fw_mini_balanced.yaml](neupan_cpp_ros1/config/fw_mini_balanced.yaml)。关键参数：
+完整文件：[fw_mini_balanced.yaml](../../../../neupan_cpp_ros1/config/fw_mini_balanced.yaml)。关键参数：
 
 ```yaml
 receding: 10
@@ -84,11 +84,11 @@ adjust:
 
 直走廊依然是净宽 1.06 m、两侧墙 `y=±0.53 m`。原始参数 70 s 时距目标约 2.040 m；候选 20.9 s 完成，居中直行时角速度为零，未出现原来的左右交替控制。
 
-![相同场景下三套参数的轨迹和控制输出](docs/parameter_tuning_comparison.png)
+![相同场景下三套参数的轨迹和控制输出](../../../parameter_tuning_comparison.png)
 
 ## 4. 扩展场景与完整地图
 
-新增工具 [validate_balanced_profile.py](tools/validate_balanced_profile.py) 使用原脚本的控制器、扫描、积分、几何检查和验收函数，扩展 14 个场景：
+新增工具 [validate_balanced_profile.py](../../../../tools/validate_balanced_profile.py) 使用原脚本的控制器、扫描、积分、几何检查和验收函数，扩展 14 个场景：
 
 - 右转 60°/90°/120°、左转 60°/120°；左转 90° 已在原 7 项中。
 - 将左转 90° 路径整体旋转到朝北出发。

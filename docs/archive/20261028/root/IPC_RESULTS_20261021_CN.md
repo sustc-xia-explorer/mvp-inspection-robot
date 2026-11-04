@@ -70,7 +70,7 @@
 
 核心完整地图的规划耗时平均/P95/最大为 **18.41/24.66/29.93 ms**，仍只统计核心 forward，不包含全部 ROS 与感知开销。两个闭环的时间口径不同，不据二者相除计算加速比。
 
-![工控机 ROS1/RViz 完整四障碍轨迹](docs/ipc_balanced_full_rviz_20261021.png)
+![工控机 ROS1/RViz 完整四障碍轨迹](../../../ipc_balanced_full_rviz_20261021.png)
 
 另外两份 balanced RViz 运行：
 
@@ -129,8 +129,8 @@ python3 tools/validate_rviz_sim.py \
 
 ## 9. 仓库内的结果摘要
 
-- [完整工控机运行摘要](docs/results/ipc_balanced_complete_20261021.json)：原 7 项、扩展 14 项、完整核心与 ROS1/RViz 的参数标识、汇总和完成状态。
-- [21 场景逐项统计](docs/results/ipc_balanced_analysis_20261021.csv)：误差、真实间距、耗时和未收敛次数。
-- [各入口配置清单](docs/results/ipc_interface_inventory_20261021.json)：统一候选与保留的基线、自检、训练配置。
+- [完整工控机运行摘要](../../../results/ipc_balanced_complete_20261021.json)：原 7 项、扩展 14 项、完整核心与 ROS1/RViz 的参数标识、汇总和完成状态。
+- [21 场景逐项统计](../../../results/ipc_balanced_analysis_20261021.csv)：误差、真实间距、耗时和未收敛次数。
+- [各入口配置清单](../../../results/ipc_interface_inventory_20261021.json)：统一候选与保留的基线、自检、训练配置。
 
 逐帧原始 CSV 和完整结果导出包保存在开发机结果目录，Git 仓库只纳入这些摘要和报告所需图片。

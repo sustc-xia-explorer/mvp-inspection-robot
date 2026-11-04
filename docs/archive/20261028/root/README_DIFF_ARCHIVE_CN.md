@@ -13,7 +13,7 @@
 
 2026-10-21 调参后，仿真与实机规划入口统一默认加载 `config/fw_mini_balanced.yaml`。该候选在开发机通过原 7 场景、14 个扩展场景及完整四障碍走廊，到达门限保持 0.10 m；旧配置保留供对照。参数选择与完整数据见 [调参报告](PARAMETER_TUNING_CN.md)，该结果尚不代表实车闭环验收完成。
 
-**2026-10-22 更新：已补上跨规划周期的首拍加速度约束、严格输出限幅和 50 Hz 执行端限幅。保持 balanced 参数及模型不变，重跑 7+14 场景、完整核心走廊及真实 ROS1 虚拟闭环均通过。新增 FW-mini 驱动桥接与独立断联停车补丁。** 见 [变化率约束与复测报告](ACCELERATION_VALIDATION_CN.md)、[实机驱动接入步骤](FW_MINI_HARDWARE_CN.md)。
+**2026-10-22 更新：已补上跨规划周期的首拍加速度约束、严格输出限幅和 50 Hz 执行端限幅。保持 balanced 参数及模型不变，重跑 7+14 场景、完整核心走廊及真实 ROS1 虚拟闭环均通过。新增 FW-mini 驱动桥接与独立断联停车补丁。** 见 [变化率约束与复测报告](ACCELERATION_VALIDATION_CN.md)、[实机驱动接入步骤](FW_MINI_HARDWARE_DIFF_CN.md)。
 
 本文以本目录的实际代码和验证记录为准。`README_en.md`、遗留 ROS2 源文件和旧启动文件是上游参考材料，不代表当前 ROS1 的安装入口或完成状态。
 
@@ -507,7 +507,7 @@ roslaunch neupan_cpp_ros1 fw_mini.launch \
 | `angular.z` | `ctrl_cmd_z_angular` | 当前驱动约定 °/s，输入 rad/s 需乘 180/π |
 | 控制模式 | `ctrl_cmd_gear` | 以实际固件协议和 CAN 验证为准 |
 
-2026-10-22 已提供 diff 桥接、执行端变化率限制和驱动独立超时停车补丁，并通过隔离软件测试。2026-10-24 工控机已确认 PEAK 对应 can2、ROS 控制反馈约 77.7 Hz、八路电机使能反馈及 gear=6 的零速度消息链路；没有完成实际运动与本车闭环验收。2026-10-26 起按厂商确认停止推进当前 diff 实车控制。手册将第三控制分量定义为侧偏角，当前驱动却命名为 y 线速度，全向适配前须核对，不能直接将 vy 写入。见 [历史硬件接入记录](FW_MINI_HARDWARE_CN.md)。
+2026-10-22 已提供 diff 桥接、执行端变化率限制和驱动独立超时停车补丁，并通过隔离软件测试。2026-10-24 工控机已确认 PEAK 对应 can2、ROS 控制反馈约 77.7 Hz、八路电机使能反馈及 gear=6 的零速度消息链路；没有完成实际运动与本车闭环验收。2026-10-26 起按厂商确认停止推进当前 diff 实车控制。手册将第三控制分量定义为侧偏角，当前驱动却命名为 y 线速度，全向适配前须核对，不能直接将 vy 写入。见 [历史硬件接入记录](FW_MINI_HARDWARE_DIFF_CN.md)。
 
 ## 11. 已有验证与已知限制
 
@@ -589,4 +589,4 @@ balanced 参数的工控机完整复测与各入口配置清单见 [2026-10-21 �
 算法和移植来源：[hanruihua/NeuPAN](https://github.com/hanruihua/NeuPAN)、[zhangkaiyuan007/neupan_cpp](https://github.com/zhangkaiyuan007/neupan_cpp)。
 优化依赖：[OSQP](https://github.com/osqp/osqp)、[osqp-eigen](https://github.com/gbionics/osqp-eigen)、[QDLDL](https://github.com/osqp/qdldl)。
 
-本模块保留上游版权声明和 [LICENSE](LICENSE)，源码包声明为 GPL-3.0-or-later。提交到父项目时保留本模块许可证和来源说明；父仓库原 README 不作为本模块技术状态或许可证的依据。
+本模块保留上游版权声明和 [LICENSE](../../../../LICENSE)，源码包声明为 GPL-3.0-or-later。提交到父项目时保留本模块许可证和来源说明；父仓库原 README 不作为本模块技术状态或许可证的依据。
