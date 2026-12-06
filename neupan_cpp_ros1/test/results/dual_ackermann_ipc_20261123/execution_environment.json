@@ -1,0 +1,20 @@
+{
+  "cpu": "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+  "system": "Linux-5.15.0-139-generic-x86_64-with-glibc2.29",
+  "python": "3.8.10",
+  "os_release": "NAME=\"Ubuntu\"\nVERSION=\"20.04.6 LTS (Focal Fossa)\"\nID=ubuntu\nID_LIKE=debian\nPRETTY_NAME=\"Ubuntu 20.04.6 LTS\"\nVERSION_ID=\"20.04\"\nHOME_URL=\"https://www.ubuntu.com/\"\nSUPPORT_URL=\"https://help.ubuntu.com/\"\nBUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"\nPRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"\nVERSION_CODENAME=focal\nUBUNTU_CODENAME=focal\n",
+  "gcc": "g++ (Ubuntu 9.4.0-1ubuntu1~20.04.2) 9.4.0",
+  "cmake": "cmake version 3.22.1",
+  "eigen": "3.3.7",
+  "rosversion": "Noetic (installed /opt/ros/noetic)",
+  "meminfo": [
+    "MemTotal:       16001340 kB",
+    "MemFree:        10822072 kB",
+    "MemAvailable:   13126568 kB"
+  ],
+  "timing_scope": "native C++ steady_clock inside forward; ROS diagnostic timestamps deduplicated",
+  "hardware_started": false,
+  "osqp": "1.0.0",
+  "OsqpEigen": "0.11.2",
+  "osqp_config_package_version": "0.0.0"
+}

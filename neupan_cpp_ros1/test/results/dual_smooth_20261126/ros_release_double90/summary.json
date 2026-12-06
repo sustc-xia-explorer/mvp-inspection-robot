@@ -1,0 +1,218 @@
+{
+  "passed": true,
+  "error": null,
+  "kinematics": "dual_ackermann",
+  "profile": "FW-4WS-SMOOTH-TURN-V1",
+  "goal": [
+    2.0,
+    1.0
+  ],
+  "travel_wall_seconds": 45.50306361299954,
+  "final_pose": [
+    1.9667481588941849,
+    0.9987986640356954
+  ],
+  "diagnostic_cycles": 443,
+  "solver_failed_cycles": 0,
+  "planner_average_ms": 18.518610038374714,
+  "planner_p95_ms": 32.815410699999994,
+  "planner_max_ms": 41.693252,
+  "budget_100ms_misses": 0,
+  "private_ros_master": "http://127.0.0.1:33297",
+  "hardware_started": false,
+  "world": {
+    "collision_count": 0,
+    "min_true_clearance": 1.6524999999999999,
+    "goals": [
+      {
+        "goal": [
+          2.0,
+          1.0
+        ],
+        "wall_seconds": 0.0811752699992212,
+        "status": "arrived",
+        "final_pose": [
+          1.965689649528931,
+          0.9987775432562811,
+          0.019950675735690832
+        ],
+        "goal_error": 0.03433212125601681,
+        "arrived_wall_seconds": 45.55281838200062
+      }
+    ],
+    "final_pose": [
+      1.9667481588941849,
+      0.9987986640356954,
+      0.019950675735690832
+    ],
+    "arrived": true,
+    "max_normal_acceleration": 0.13227337079915774,
+    "max_normal_angular_acceleration": 0.2695949384915371,
+    "kinematics": "dual_ackermann",
+    "note": "Ideal kinematic plant. Collision is latched and requires a pose reset."
+  },
+  "quality": {
+    "passed": true,
+    "max_path_error": 0.08789018136075888,
+    "max_unplanned_low_speed_seconds": 0.38013650699940627,
+    "spin_maneuvers": 0,
+    "yaw_total_variation": 3.6949982871106917,
+    "path_error_budget_m": 0.1,
+    "max_low_speed_including_turn_seconds": 0.40013747199918726,
+    "rolling_heading_error_p95_deg": 35.61077937294777,
+    "phase_seconds": {
+      "": 0.02000096499978099,
+      "forward_tracking": 44.2799735769986,
+      "tracking": 1.4999845430011192
+    },
+    "hard_90_overshoot_m": null
+  },
+  "published_topics": [
+    [
+      "/rosout",
+      [
+        "/fourws_ipc_regression_25615_1795684815866",
+        "/neupan_sim/planner",
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/goal",
+      [
+        "/fourws_ipc_regression_25615_1795684815866"
+      ]
+    ],
+    [
+      "/rosout_agg",
+      [
+        "/rosout"
+      ]
+    ],
+    [
+      "/neupan_sim/cmd_vel",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_plan",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_ref_state",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_initial_path",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/dune_points",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/nrmp_points",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/planner_robot",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_arrive",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/diagnostics",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/emergency_stop",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/tf",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/tf_static",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/applied_cmd_vel",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/rotation_clearance",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/scan",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/map",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/obstacles",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/vehicle",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/initial_path",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/actual_path",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/odom",
+      [
+        "/neupan_sim/world"
+      ]
+    ]
+  ]
+}

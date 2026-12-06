@@ -1,0 +1,20 @@
+default_goal:
+- 2.5
+- 0.0
+initial_pose:
+- -2.5
+- 0.0
+- 0.0
+map_file: world.yaml
+resolution: 0.05
+safety_margin: 0.45
+sensor:
+  angle_max: 3.141592653589793
+  angle_min: -3.141592653589793
+  beams: 721
+  offset:
+  - 0.0
+  - 0.0
+  - 0.0
+  range_max: 8.0
+  range_min: 0.05

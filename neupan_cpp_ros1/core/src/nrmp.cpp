@@ -33,6 +33,7 @@ NRMP::NRMP(const Robot& robot, const NRMPParams& params)
   // rows: init eq (3) | dynamics (3T) | speed (2T) | first step (2) | acce (2(T-1)) |
   //       d box (T) | avoidance (M*T) | e >= 0 (M*T)
   nc_ = 3 + 3 * T_ + 2 * T_ + 2 * T_ + T_ + 2 * M_ * T_;
+  if (robot_.kinematics==Kinematics::DualAckermann) nc_+=4*T_+2*(T_-1);
 
   P_.resize(nz_, nz_);
   A_.resize(nc_, nz_);
@@ -52,6 +53,9 @@ void NRMP::buildFaFb(const std::vector<Mat>& mu_list,
   fa_list.assign(T_, Mat::Zero(M_, 2));
   fb_list.assign(T_, Vec::Zero(M_));
 
+  if (mu_list.empty() && robot_.kinematics==Kinematics::DualAckermann && robot_.dual.curvature_reference) {
+    fa_list.clear();fb_list.clear();return;
+  }
   if (mu_list.empty()) return;
 
   for (int t = 0; t < T_; ++t) {
@@ -75,7 +79,9 @@ void NRMP::buildFaFb(const std::vector<Mat>& mu_list,
 void NRMP::assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
                     const Vec& ref_us, const std::vector<Mat>& fa_list,
                     const std::vector<Vec>& fb_list,
-                    const Vec2* applied_command, double command_dt) {
+                    const Vec2* applied_command, double command_dt,
+                    const Vec2* applied_acceleration) {
+  jerk_boundary_recovery_=false;
   Vec3 qs = p_.q_s;
   // Python Robot.C0_cost for omni tracks position only, not body yaw.
   if (robot_.kinematics == Kinematics::Omni) qs(2) = 0.0;
@@ -166,6 +172,10 @@ void NRMP::assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
       aTrip.emplace_back(row, off_u_ + 2 * t + r, 1.0);
       lb_(row) = -robot_.max_speed(r);
       ub_(row) = robot_.max_speed(r);
+      if (robot_.kinematics==Kinematics::DualAckermann && r==0) {
+        lb_(row)=0.;
+        if (dual_spin_) ub_(row)=0.;
+      }
       ++row;
     }
   }
@@ -173,12 +183,56 @@ void NRMP::assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
   // Anchor the first control to the last applied command, not the nominal's
   // first column (which changes during PAN iterations). Keep two rows present
   // in legacy reference solves too, with inactive bounds.
+  int boundary_recovery[2]={0,0};
+  if (robot_.kinematics==Kinematics::DualAckermann && applied_command && applied_acceleration) {
+    for (int r=0;r<2;++r) {
+      const double lower=r==0 ? 0. : -robot_.max_speed(1);
+      const double upper=r==0 && dual_spin_ ? 0. : robot_.max_speed(r);
+      const double jerk=r==0 ? robot_.dual.command_linear_jerk : robot_.dual.command_angular_jerk;
+      double slow=(*applied_command)(r),fast=slow;
+      double decel=std::min(0.,(*applied_acceleration)(r));
+      double accel=std::max(0.,(*applied_acceleration)(r));
+      for (int t=0;t<T_;++t) {
+        const double dt=t==0 && command_dt>0. ? command_dt : robot_.dt;
+        decel=std::min(0.,decel+jerk*dt);slow+=decel*dt;
+        accel=std::max(0.,accel-jerk*dt);fast+=accel*dt;
+        // Even slewing acceleration toward zero as fast as allowed would
+        // leave the speed domain. That measured state has no jerk-feasible
+        // continuation (possibly only at a LATER prediction step).
+        if (slow<lower-1e-8) {boundary_recovery[r]=-1;break;}
+        if (fast>upper+1e-8) {boundary_recovery[r]=1;break;}
+      }
+    }
+    // A zero forward speed also requires zero yaw rate inside the rolling
+    // curvature cone. Recover both channels together, rather than forcing a
+    // tiny reverse yaw rate while the forward channel is already saturated.
+    if (boundary_recovery[0]<0 && !dual_spin_ &&
+        (*applied_command)(0)<=(robot_.acce_bound(0)/robot_.dt)*(command_dt>0. ? command_dt : robot_.dt))
+      boundary_recovery[1]=2;
+  }
   for (int r = 0; r < 2; ++r) {
     aTrip.emplace_back(row, off_u_ + r, 1.0);
     const double delta = (robot_.acce_bound(r) / robot_.dt) *
         (command_dt > 0.0 ? command_dt : robot_.dt);
     lb_(row) = applied_command ? (*applied_command)(r) - delta : -kInf;
     ub_(row) = applied_command ? (*applied_command)(r) + delta : kInf;
+    if (robot_.kinematics==Kinematics::DualAckermann && applied_command && applied_acceleration) {
+      const double dt=command_dt>0. ? command_dt : robot_.dt;
+      const double jerk=r==0 ? robot_.dual.command_linear_jerk : robot_.dual.command_angular_jerk;
+      const double a=(*applied_acceleration)(r);
+      if (boundary_recovery[r]) {
+        const double boundary=boundary_recovery[r]==2 ? 0. : boundary_recovery[r]<0 ? (r==0 ? 0. : -robot_.max_speed(1)) :
+            (r==0 && dual_spin_ ? 0. : robot_.max_speed(r));
+        // Speed and acceleration limits take priority while recovering from
+        // this externally imposed state. Retain curvature/wheel constraints;
+        // relax only this component's jerk rows and expose the exception.
+        const double target=std::clamp(boundary,lb_(row),ub_(row));
+        lb_(row)=ub_(row)=target;jerk_boundary_recovery_=true;
+      } else {
+        lb_(row)=std::max(lb_(row),(*applied_command)(r)+(a-jerk*dt)*dt);
+        ub_(row)=std::min(ub_(row),(*applied_command)(r)+(a+jerk*dt)*dt);
+      }
+    }
     ++row;
   }
 
@@ -190,6 +244,40 @@ void NRMP::assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
       lb_(row) = -robot_.acce_bound(r);
       ub_(row) = robot_.acce_bound(r);
       ++row;
+    }
+  }
+
+  if (robot_.kinematics==Kinematics::DualAckermann) {
+    // Predict acceleration slew over the WHOLE horizon. Limiting only the
+    // first step lets the optimizer assume unrealistically abrupt braking at
+    // subsequent steps, which becomes yaw overshoot with a finite-rate chassis.
+    const double ratio=robot_.dt/(command_dt>0. ? command_dt : robot_.dt);
+    for (int t=1;t<T_;++t) for (int r=0;r<2;++r) {
+      aTrip.emplace_back(row,off_u_+2*t+r,1.);
+      aTrip.emplace_back(row,off_u_+2*(t-1)+r,t==1 ? -(1.+ratio) : -2.);
+      if (t>1) aTrip.emplace_back(row,off_u_+2*(t-2)+r,1.);
+      const double jerk=r==0 ? robot_.dual.command_linear_jerk : robot_.dual.command_angular_jerk;
+      const double delta=jerk*robot_.dt*robot_.dt;
+      const double anchor=t==1 && applied_command ? -ratio*(*applied_command)(r) : 0.;
+      lb_(row)=anchor-delta;ub_(row)=anchor+delta;
+      if ((t==1 && !applied_command) || boundary_recovery[r]) {lb_(row)=-kInf;ub_(row)=kInf;}
+      ++row;
+    }
+    const double curvature=robot_.dual.rollingCurvature();
+    const double radius=robot_.dual.wheelOrbitRadius();
+    for (int t=0;t<T_;++t) {
+      // Forward rolling: inner/outer steering cones, NOT an independent w box.
+      for (int sign:{-1,1}) {
+        aTrip.emplace_back(row,off_u_+2*t,-curvature);
+        aTrip.emplace_back(row,off_u_+2*t+1,sign);
+        lb_(row)=-kInf;ub_(row)=dual_spin_ ? kInf : 0.;++row;
+      }
+      // Conservative wheel-speed bound v + radius*|w| <= wheel speed limit.
+      for (int sign:{-1,1}) {
+        aTrip.emplace_back(row,off_u_+2*t,1.);
+        aTrip.emplace_back(row,off_u_+2*t+1,sign*radius);
+        lb_(row)=-kInf;ub_(row)=robot_.dual.wheel_speed_limit;++row;
+      }
     }
   }
 
@@ -211,7 +299,8 @@ void NRMP::assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
       aTrip.emplace_back(row, 3 * (t + 1) + 1, fay);
       aTrip.emplace_back(row, off_d_ + t, -1.0);
       aTrip.emplace_back(row, off_e_ + M_ * t + k, 1.0);
-      lb_(row) = fb;
+      lb_(row) = fa_list.empty() && robot_.kinematics==Kinematics::DualAckermann &&
+                 robot_.dual.curvature_reference ? -kInf : fb;
       ub_(row) = kInf;
       ++row;
     }
@@ -235,9 +324,10 @@ NRMP::Result NRMP::solve(const Mat3X& nom_s, const Mat2X& nom_u,
                          const Mat3X& ref_s, const Vec& ref_us,
                          const std::vector<Mat>& fa_list,
                          const std::vector<Vec>& fb_list,
-                         const Vec2* applied_command, double command_dt) {
+                         const Vec2* applied_command, double command_dt,
+                         const Vec2* applied_acceleration) {
   assemble(nom_s, nom_u, ref_s, ref_us, fa_list, fb_list,
-           applied_command, command_dt);
+           applied_command, command_dt, applied_acceleration);
 
   if (!initialized_) {
     solver_ = std::make_unique<OsqpEigen::Solver>();
@@ -305,6 +395,7 @@ double NRMP::objective(const Mat3X& s, const Mat2X& u, const Vec& d,
   J -= p_.eta * d.sum();
   for (int t = 0; t < T_; ++t)
     for (int k = 0; k < M_; ++k) {
+      if (fa_list.empty() && robot_.kinematics==Kinematics::DualAckermann && robot_.dual.curvature_reference) continue;
       const double fax = fa_list.empty() ? 0.0 : fa_list[t](k, 0);
       const double fay = fa_list.empty() ? 0.0 : fa_list[t](k, 1);
       const double fb = fb_list.empty() ? 0.0 : fb_list[t](k);

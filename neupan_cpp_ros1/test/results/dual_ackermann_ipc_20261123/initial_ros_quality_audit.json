@@ -1,0 +1,43 @@
+{
+  "ros1_hard90": {
+    "original_pass_field": true,
+    "strict_quality": {
+      "passed": false,
+      "max_path_error": 0.21794490992338084,
+      "max_unplanned_low_speed_seconds": null,
+      "spin_maneuvers": null,
+      "yaw_total_variation": 6.902130467607219,
+      "hard_90_overshoot_m": 0.21794490992338084,
+      "note": "Older trace has no motion_phase; spin/phase-specific low-speed counts are unavailable. Failed path/yaw gates are measurable."
+    },
+    "accepted_as_final": false,
+    "error": null
+  },
+  "ros1_hard90_fixed": {
+    "original_pass_field": false,
+    "strict_quality": {
+      "passed": false,
+      "max_path_error": 0.0930672184437166,
+      "max_unplanned_low_speed_seconds": 0.49998323199997685,
+      "spin_maneuvers": 4,
+      "yaw_total_variation": 6.826632217427442,
+      "hard_90_overshoot_m": 0.06495590915753137
+    },
+    "accepted_as_final": false,
+    "error": null
+  },
+  "ros1_corridor": {
+    "original_pass_field": false,
+    "strict_quality": {
+      "passed": false,
+      "max_path_error": 0.14449471723470197,
+      "max_unplanned_low_speed_seconds": null,
+      "spin_maneuvers": null,
+      "yaw_total_variation": 3.307622474274921,
+      "hard_90_overshoot_m": null,
+      "note": "Older trace has no motion_phase; spin/phase-specific low-speed counts are unavailable. Failed path/yaw gates are measurable."
+    },
+    "accepted_as_final": false,
+    "error": "Simulation roslaunch exited"
+  }
+}

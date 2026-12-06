@@ -1,7 +1,7 @@
 <launch>
-  <!-- Required measured firmware gear. Manuals conflict (7/8); never infer RC mode. -->
-  <arg name="ctrl_gear" />
-  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml" />
+  <!-- Current FW-mini hardware default: confirmed gear 6, symmetric 4WS. -->
+  <arg name="ctrl_gear" default="6" />
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann.yaml" />
   <arg name="dune_checkpoint" default="$(find neupan_cpp_ros1)/models/fw_mini.bin" />
   <arg name="map_frame" default="map" />
   <arg name="base_frame" default="base_link" />
@@ -10,9 +10,12 @@
   <arg name="command_topic" default="/neupan_cmd_vel" />
   <arg name="ctrl_feedback_topic" default="/ctrl_fb" />
   <arg name="io_feedback_topic" default="/io_fb" />
-  <arg name="speed_limit" default="0.05" />
+  <!-- Requested rates: v/ref<=0.30 m/s; yaw<=1.20 rad/s in YAML. -->
+  <arg name="speed_limit" default="0.18" />
+  <arg name="bridge_output" default="$(env HOME)/neupan_hardware_results" />
   <arg name="use_rviz" default="false" />
   <arg name="start_planner" default="true" />
+  <arg name="external_path_timeout" default="0.0" />
   <group if="$(arg start_planner)">
     <include file="$(find neupan_cpp_ros1)/launch/neupan_cpp_ros1.launch">
       <arg name="config_file" value="$(arg config_file)" />
@@ -21,9 +24,17 @@
       <arg name="base_frame" value="$(arg base_frame)" />
       <arg name="lidar_frame" value="$(arg base_frame)" />
       <arg name="scan_topic" value="$(arg scan_topic)" />
-      <arg name="applied_cmd_topic" value="/fw_mini/applied_cmd_vel" />
+      <arg name="applied_cmd_topic" value="/fw_mini/measured_cmd_vel" />
       <arg name="cmd_topic" value="$(arg command_topic)" />
+      <arg name="forward_speed_limit" value="$(arg speed_limit)" />
+      <arg name="rotation_clearance_topic" value="/fw_mini/rotation_clearance" />
+      <arg name="motion_enabled_topic" value="/fw_mini/bridge_enabled" />
+      <arg name="proximity_stop_topic" value="/neupan_proximity_stop" />
+      <arg name="proximity_capability_topic" value="/fw_mini/proximity_guard_alive" />
+      <arg name="feedback_linear_tolerance" value="0.003" />
+      <arg name="feedback_angular_tolerance" value="0.02" />
       <arg name="marker_z" value="0.1" />
+      <arg name="external_path_timeout" value="$(arg external_path_timeout)" />
     </include>
   </group>
   <node pkg="neupan_cpp_ros1" type="fw_mini_hardware_bridge.py" name="fw_mini_bridge" output="screen" required="true">
@@ -31,15 +42,20 @@
     <param name="ctrl_gear" type="int" value="$(arg ctrl_gear)" />
     <param name="base_frame" value="$(arg base_frame)" />
     <param name="publish_rate" value="50.0" />
+    <param name="rotation_permission_seconds" value="20.0" />
     <param name="command_timeout" value="0.3" />
     <param name="feedback_timeout" value="0.3" />
     <param name="speed_limit" value="$(arg speed_limit)" />
+    <param name="output" value="$(arg bridge_output)" />
     <param name="require_chassis_feedback" value="true" />
     <param name="require_io_feedback" value="true" />
+    <param if="$(arg start_planner)" name="proximity_stop_topic" value="/neupan_proximity_stop" />
+    <param if="$(arg start_planner)" name="proximity_capability_topic" value="/fw_mini/proximity_guard_alive" />
     <remap from="cmd_vel" to="$(arg command_topic)" />
     <remap from="ctrl_cmd" to="$(arg driver_command_topic)" />
     <remap from="applied_cmd_vel" to="/fw_mini/applied_cmd_vel" />
     <remap from="measured_cmd_vel" to="/fw_mini/measured_cmd_vel" />
+    <remap from="rotation_clearance" to="/fw_mini/rotation_clearance" />
     <remap from="ctrl_fb" to="$(arg ctrl_feedback_topic)" />
     <remap from="io_fb" to="$(arg io_feedback_topic)" />
     <remap from="bridge_enabled" to="/fw_mini/bridge_enabled" />

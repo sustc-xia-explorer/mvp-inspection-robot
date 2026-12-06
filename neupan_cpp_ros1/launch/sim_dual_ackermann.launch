@@ -1,0 +1,18 @@
+<launch>
+  <!-- Local virtual vehicle only; no CAN, driver or hardware bridge. -->
+  <arg name="scenario_file" default="$(find neupan_cpp_ros1)/config/scenario_dual_ackermann.yaml" />
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann_smooth.yaml" />
+  <arg name="use_rviz" default="true" />
+  <arg name="auto_goal" default="false" />
+  <arg name="output" default="$(env HOME)/neupan_sim_results/dual_ackermann_smooth_rviz" />
+  <include file="$(find neupan_cpp_ros1)/launch/sim_complete.launch">
+    <arg name="scenario_file" value="$(arg scenario_file)" />
+    <arg name="config_file" value="$(arg config_file)" />
+    <arg name="use_rviz" value="$(arg use_rviz)" />
+    <arg name="auto_goal" value="$(arg auto_goal)" />
+    <arg name="output" value="$(arg output)" />
+    <arg name="rotation_clearance_topic" value="/neupan_sim/rotation_clearance" />
+    <arg name="scan_range_min" value="0.05" />
+    <arg name="scan_range_max" value="8.0" />
+  </include>
+</launch>

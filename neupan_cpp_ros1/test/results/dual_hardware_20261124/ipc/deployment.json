@@ -1,0 +1,18 @@
+{
+  "deployed": true,
+  "project": "/home/xxz/work/neupan_fw_mini_hardware_update_20261028",
+  "profile": "FW-4WS-FRONT-V1.1",
+  "gear": 6,
+  "source_files_verified": 277,
+  "protected_files_unchanged": true,
+  "cpp_test_groups_passed": 6,
+  "dual_cpp_test_cases": 14,
+  "python_tests": 43,
+  "startup_tests": 20,
+  "private_dual_transport_passed": true,
+  "private_omni_transport_passed": true,
+  "hardware_started": false,
+  "real_can_ready": false,
+  "real_can_pending_reason": "No PEAK peak_usb interface present",
+  "node_binary_sha256": "1f174921f2c85ff1f0134d73fed546cc69b89c5a873f9e9c62d552dba7b6013f"
+}

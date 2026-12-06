@@ -1,0 +1,351 @@
+#!/usr/bin/env python3
+"""Offline startup failure/ownership tests. No ROS, CAN, sudo or motion."""
+import contextlib
+import io
+import os
+from pathlib import Path
+import signal
+import subprocess
+import sys
+import tempfile
+import threading
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import fw_mini_bringup as b
+
+
+class FakeManager:
+    def __init__(self):
+        self.session = Path("/tmp/not-created-by-test")
+        self.started, self.reused, self.events = [], [], []
+
+    def start(self, name, command):
+        self.started.append(name)
+        self.events.append((name, command))
+
+    def say(self, line):
+        pass
+
+    def reuse(self, name):
+        self.reused.append(name)
+
+    def wait(self, label, predicate, timeout):
+        if not predicate():
+            raise b.BringupError("not ready: " + label)
+
+
+class FakeHealth:
+    def __init__(self, manager):
+        self.manager = manager
+        self.available_scan = True
+        self.available_feedback = True
+        self.other_controller = False
+        self.statics = set()
+        self.master = SimpleNamespace(getSystemState=lambda: [[], [], [["/fw_mini_bridge/enable", ["/fw_mini_bridge"]]]])
+
+    def node(self, name):
+        if name == "/fw_mini_bridge":
+            return self.other_controller or "hardware" in self.manager.started
+        return name == "/neupan_node" and "hardware" in self.manager.started
+
+    def publishers(self, topic):
+        return ["/fw_mini_bridge"] if topic == "/ctrl_cmd" and "hardware" in self.manager.started else []
+
+    def param(self, name, default=None):
+        return default
+
+    def fresh(self, topic, **kwargs):
+        if topic == "/scan":
+            return self.available_scan
+        if topic in ("/ctrl_fb", "/io_fb"):
+            return self.available_feedback
+        # A real planner does not emit diagnostics until a goal is supplied.
+        return topic != "/neupan_diagnostics"
+
+    def pose_fresh(self, *args):
+        return True
+
+    def transform(self, *args):
+        return None
+
+    def existing_static(self, *edge):
+        return edge in self.statics or "static_tf" in self.manager.started
+
+    def sample(self, topic):
+        return SimpleNamespace(data=False, ctrl_fb_gear=6, io_fb_joypad_ctrl=True, io_fb_estop=False), 1.0, 2
+
+
+class BringupTests(unittest.TestCase):
+    def opts(self, *args):
+        return b.arguments(["--no-rviz"] + list(args))
+
+    def test_preview_never_sources_or_runs_or_creates_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "must_not_exist"
+            with patch.object(b, "load_environment", side_effect=AssertionError("source")), \
+                    patch.object(b.subprocess, "run", side_effect=AssertionError("execute")), \
+                    contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(b.main(["--dry-run", "--log-root", str(output)]), 0)
+            self.assertFalse(output.exists())
+
+    def test_can_selection_uses_driver_not_number(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            net = Path(tmp)
+            for name, driver in (("can0", "slcan"), ("can1", "slcan"), ("can2", "peak_usb")):
+                path = net / name
+                (path / "device").mkdir(parents=True)
+                (path / "type").write_text("280\n")
+                (path / "device/driver").symlink_to(net / "drivers" / driver)
+            self.assertEqual(b.peak_interface("auto", net), "can2")
+            with self.assertRaises(b.BringupError):
+                b.peak_interface("can0", net)
+            (net / "can0/device/driver").unlink()
+            (net / "can0/device/driver").symlink_to(net / "drivers/peak_usb")
+            with self.assertRaises(b.BringupError):
+                b.peak_interface("auto", net)
+            self.assertEqual(b.peak_interface("can0", net), "can0")
+
+    def test_mount_tf_is_loaded_exactly_without_forcing_inverse_translations(self):
+        transforms = b.load_installation_transforms(self.opts().package_root)
+        self.assertEqual(set(transforms),set(b.FRAME_EDGES))
+        with tempfile.TemporaryDirectory() as tmp:
+            launch=Path(tmp)/'launch/fw_mini_tf.launch';launch.parent.mkdir()
+            launch.write_text('<launch><node type="static_transform_publisher" '
+                'args="0.2 -0.03 -0.4 0 0 0 1 body base_link"/>'
+                '<node type="static_transform_publisher" '
+                'args="0.25 0.02 0.375 0 0 0 1 map camera_init"/></launch>')
+            actual=b.load_installation_transforms(Path(tmp))
+            self.assertEqual(actual['body','base_link'][0],(.2,-.03,-.4))
+            self.assertEqual(actual['map','camera_init'][0],(.25,.02,.375))
+
+    def test_invalid_calibration_is_rejected(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            launch=Path(tmp)/'launch/fw_mini_tf.launch'
+            launch.parent.mkdir()
+            for values in ['0 0 0 0 0 0 0', 'nan 0 0 0 0 0 1']:
+                launch.write_text('<launch><node type="static_transform_publisher" args="'+values+' body base_link"/></launch>')
+                with self.assertRaises(b.BringupError):b.load_installation_transforms(Path(tmp))
+
+    def test_can_is_not_reset_under_existing_driver_or_when_healthy(self):
+        healthy = dict(up=True, bitrate=500000, state="ERROR-ACTIVE")
+        with patch.object(b, "can_state", return_value=healthy), patch.object(b.subprocess, "run") as run:
+            b.configure_can("can0", True, lambda _: None)
+            run.assert_not_called()
+        with patch.object(b, "can_state", return_value=dict(up=False, bitrate=250000, state="STOPPED")), \
+                patch.object(b.subprocess, "run") as run:
+            with self.assertRaises(b.BringupError):
+                b.configure_can("can0", True, lambda _: None)
+            run.assert_not_called()
+
+    def test_no_bridge_is_started_until_scan_and_feedback_ready(self):
+        for failure in ("available_scan", "available_feedback"):
+            manager = FakeManager()
+            health = FakeHealth(manager)
+            setattr(health, failure, False)
+            with patch.object(b, "configure_can"):
+                with self.assertRaises(b.BringupError):
+                    b.bringup(self.opts(), manager, health, "can0")
+            self.assertNotIn("hardware", manager.started)
+
+    def test_existing_controller_is_not_replaced(self):
+        manager = FakeManager()
+        health = FakeHealth(manager)
+        health.other_controller = True
+        with self.assertRaises(b.BringupError):
+            b.bringup(self.opts(), manager, health, "can0")
+        self.assertEqual(manager.started, [])
+
+    def test_reused_filter_must_match_current_perception_config(self):
+        manager = FakeManager()
+        health = FakeHealth(manager)
+        real_node = health.node
+        health.node = lambda name: name == "/neupan_livox_filter" or real_node(name)
+        with patch.object(b, "configure_can") as configure:
+            with self.assertRaisesRegex(b.BringupError, "已运行近距过滤"):
+                b.bringup(self.opts(), manager, health, "can0")
+            configure.assert_not_called()
+        self.assertIn("cloud_filter", manager.reused)
+        self.assertNotIn("driver", manager.started)
+
+    def test_full_start_requires_no_goal_and_never_calls_enable(self):
+        manager = FakeManager()
+        health = FakeHealth(manager)
+        with patch.object(b, "configure_can"):
+            b.bringup(self.opts(), manager, health, "can0")
+        self.assertEqual(manager.started, ["record", "livox", "static_tf", "cloud_filter", "fastlio", "scan", "driver", "hardware"])
+        hardware = manager.events[-1][1]
+        self.assertIn("ctrl_gear:=6", hardware)
+        self.assertIn("start_planner:=true", hardware)
+        self.assertIn("speed_limit:=0.18", hardware)
+        self.assertFalse(any(command[0] == "rosservice" for _, command in manager.events))
+
+    def test_bridge_only_and_partial_existing_tf(self):
+        manager = FakeManager()
+        health = FakeHealth(manager)
+        health.statics.add(("body", "base_link"))
+        with patch.object(b, "configure_can"):
+            b.bringup(self.opts("--bridge-only", "--no-record"), manager, health, "can2")
+        commands = dict(manager.events)
+        self.assertIn("publish_body_to_base:=false", commands["static_tf"])
+        self.assertIn("publish_map_to_camera_init:=true", commands["static_tf"])
+        self.assertIn("start_planner:=false", commands["hardware"])
+        self.assertIn("command_topic:=/fw_mini/test_cmd", commands["hardware"])
+        self.assertNotIn("record", manager.started)
+
+    def test_navigation_does_not_accumulate_pcd_unless_requested(self):
+        for flags, expected in (((), "save_pcd:=false"), (("--save-pcd",), "save_pcd:=true")):
+            opts=self.opts(*flags)
+            command=b.commands(opts, Path('/tmp/not-created'))['fastlio']
+            self.assertEqual(command[:3],['roslaunch','neupan_cpp_ros1','fw_mini_fastlio.launch'])
+            self.assertIn(expected,command)
+
+    def test_reused_fastlio_with_different_pcd_mode_stops_before_driver(self):
+        manager=FakeManager();health=FakeHealth(manager);node=health.node
+        health.node=lambda name:name=='/laserMapping' or node(name)
+        health.param=lambda name,default=None:True if name=='/pcd_save/pcd_save_en' else default
+        with self.assertRaisesRegex(b.BringupError,'PCD保存开关'):
+            b.bringup(self.opts(),manager,health,'can0')
+        self.assertNotIn('driver',manager.started)
+        self.assertNotIn('hardware',manager.started)
+
+    def test_raw_livox_monitor_rejects_other_ros_message_types(self):
+        health=b.RosHealth.__new__(b.RosHealth)
+        health.lock=threading.Lock();health.samples={}
+        for header in (None,{}, {'type':'sensor_msgs/PointCloud2'}):
+            health._callback(SimpleNamespace(_connection_header=header),'/livox/lidar')
+            self.assertNotIn('/livox/lidar',health.samples)
+        packet=SimpleNamespace(_connection_header={'type':'livox_ros_driver2/CustomMsg'})
+        health._callback(packet,'/livox/lidar')
+        self.assertIs(health.samples['/livox/lidar'][0],packet)
+
+    def test_perception_preview_never_configures_can_or_starts_controls(self):
+        manager=FakeManager();health=FakeHealth(manager)
+        with patch.object(b,'configure_can',side_effect=AssertionError('CAN must not be configured')):
+            b.bringup(self.opts('--perception-only'),manager,health,None)
+        self.assertEqual(manager.started,['record','livox','static_tf','cloud_filter','fastlio','scan'])
+
+    def test_global_mapping_preview_starts_mapping_without_controls(self):
+        manager=FakeManager();health=FakeHealth(manager)
+        with patch.object(b,'configure_can',side_effect=AssertionError('CAN must not be configured')):
+            b.bringup(self.opts('--perception-only','--global-navigation'),manager,health,None)
+        self.assertIn('global',manager.started)
+        self.assertNotIn('driver',manager.started)
+        self.assertNotIn('hardware',manager.started)
+
+    def test_global_mode_uses_smooth_hardware_profile_and_path_watchdog(self):
+        opts=self.opts('--global-navigation');commands=b.commands(opts,Path('/tmp/not-created'))
+        self.assertIn('external_path_timeout:=1.2',commands['hardware'])
+        self.assertIn('config_file:='+str(opts.package_root/b.NAVIGATION_PROFILE),commands['hardware'])
+
+    def test_map_storage_paths_are_independent_of_run_logs(self):
+        opts=self.opts('--global-navigation','--map-2d-dir','/tmp/floor2d','--map-3d-dir','/tmp/floor3d')
+        command=b.commands(opts,Path('/tmp/logs'))['global']
+        self.assertIn('map_output:=/tmp/floor2d',command)
+        self.assertIn('map_3d_output:=/tmp/floor3d',command)
+
+    def test_loading_never_publishes_the_old_static_lio_origin(self):
+        manager=FakeManager();health=FakeHealth(manager)
+        opts=self.opts('--global-navigation','--map-file','/tmp/floor.yaml')
+        with patch.object(b,'configure_can'):
+            b.bringup(opts,manager,health,'can0')
+        commands=dict(manager.events)
+        self.assertIn('publish_map_to_camera_init:=false',commands['static_tf'])
+        self.assertIn('publish_body_to_base:=true',commands['static_tf'])
+        self.assertIn('map_file:=/tmp/floor.yaml',commands['global'])
+        self.assertFalse(any(c[0]=='rosservice' for _,c in manager.events))
+
+    def test_loading_rejects_an_existing_map_to_lio_transform(self):
+        manager=FakeManager();health=FakeHealth(manager)
+        health.transform=lambda *args:object()
+        with self.assertRaisesRegex(b.BringupError,'已有map'):
+            b.bringup(self.opts('--global-navigation','--map-file','/tmp/floor.yaml'),manager,health,'can0')
+        self.assertEqual(manager.started,[])
+
+    def test_environment_retains_sensor_and_driver_overlays(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            sources = []
+            for name in ("sensor", "driver", "neupan"):
+                path = Path(tmp) / (name + ".bash")
+                path.write_text("export ROS_VERSION=1 ROS_DISTRO=noetic\nexport ROS_PACKAGE_PATH=/%s/src\n"
+                                "export PYTHONPATH=/%s/python\n" % (name, name))
+                sources.append(path)
+            with patch.dict(os.environ, {"ROS_VERSION": "1", "ROS_PACKAGE_PATH": "/noetic/share"}):
+                loaded = b.load_environment(self.opts(), sources)
+            self.assertEqual(loaded["ROS_PACKAGE_PATH"], "/neupan/src:/driver/src:/sensor/src:/noetic/share")
+            self.assertTrue(loaded["PYTHONPATH"].startswith("/neupan/python:/driver/python:/sensor/python"))
+
+    def test_version_mismatch_fails_before_any_start(self):
+        def rospack(cmd):
+            return "/tmp/some_other_neupan" if cmd[-1] == "neupan_cpp_ros1" else "/tmp/ros-package"
+        with patch.object(b.shutil, "which", return_value="/bin/available"), \
+                patch.object(b, "run_capture", side_effect=rospack):
+            with self.assertRaisesRegex(b.BringupError, "版本路径不一致"):
+                b.preflight(self.opts())
+
+    def test_shutdown_only_signals_owned_groups_and_control_first(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager = b.Supervisor(Path(tmp))
+            manager.children = {name: SimpleNamespace(pid=pid, poll=lambda: 0)
+                                for name, pid in (("record", 60001), ("hardware", 60002), ("driver", 60003))}
+            manager.reused = ["master", "livox", "fastlio"]
+            seen = []
+            def killpg(pid, sig):
+                if sig == 0:
+                    raise ProcessLookupError
+                seen.append((pid, sig))
+            with patch.object(b.os, "killpg", side_effect=killpg), contextlib.redirect_stdout(io.StringIO()):
+                manager.close()
+            self.assertEqual(seen, [(60002, signal.SIGINT), (60003, signal.SIGINT), (60001, signal.SIGINT)])
+
+    def test_runtime_data_loss_ends_supervision(self):
+        manager = SimpleNamespace(check=lambda: None)
+        health = SimpleNamespace(fresh=lambda *args, **kwargs: False)
+        with self.assertRaisesRegex(b.BringupError, "数据中断"):
+            b.monitor(manager, health, self.opts())
+
+    def test_shutdown_closes_global_and_future_helpers_before_master(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            manager=b.Supervisor(Path(tmp))
+            manager.children={name:SimpleNamespace(pid=pid,poll=lambda:0) for name,pid in
+                [('master',60001),('global',60002),('future_localization_helper',60003)]}
+            seen=[]
+            def signal_group(pid, sig):
+                if sig==0:raise ProcessLookupError
+                seen.append(pid)
+            with patch.object(b.os,'killpg',side_effect=signal_group),contextlib.redirect_stdout(io.StringIO()):
+                manager.close()
+            self.assertEqual(seen,[60002,60003,60001])
+
+    def test_roslaunch_style_child_session_is_still_owned(self):
+        child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(30)"],
+                                 start_new_session=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            self.assertNotEqual(os.getpgid(child.pid), os.getpgrp())
+            self.assertTrue(b.is_descendant(child.pid, os.getpid()))
+            self.assertFalse(b.is_descendant(os.getpid(), child.pid))
+            self.assertIn(child.pid, b.descendant_groups(os.getpid()))
+            health = b.RosHealth.__new__(b.RosHealth)
+            health.master = SimpleNamespace(lookupNode=lambda name: "http://127.0.0.1:9999")
+            health.rospy = SimpleNamespace(get_name=lambda: "/offline_bringup_test")
+            with patch.object(b, "rpc", return_value=SimpleNamespace(getPid=lambda _: [1, "", child.pid])), \
+                    patch.object(b.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as call:
+                health.disable_owned_bridge(os.getpid(), lambda _: None)
+                self.assertEqual(call.call_args.args[0][-1], "data: false")
+            with patch.object(b, "rpc", return_value=SimpleNamespace(getPid=lambda _: [1, "", os.getpid()])), \
+                    patch.object(b.subprocess, "run") as call:
+                health.disable_owned_bridge(child.pid, lambda _: None)
+                call.assert_not_called()
+        finally:
+            child.terminate()
+            child.wait(timeout=3)
+
+    def test_remote_unreachable_master_never_spawns_local_core(self):
+        with self.assertRaises(b.BringupError):
+            b.master_port("http://192.0.2.123:11311")
+
+
+if __name__ == "__main__":
+    unittest.main()

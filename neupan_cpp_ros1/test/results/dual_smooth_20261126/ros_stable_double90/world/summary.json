@@ -1,0 +1,24 @@
+{
+  "collision_count": 0,
+  "min_true_clearance": 1.6524999999999999,
+  "goals": [
+    {
+      "goal": [
+        2.0,
+        1.0
+      ],
+      "wall_seconds": 0.08114858000044478,
+      "status": "tracking"
+    }
+  ],
+  "final_pose": [
+    -0.16614144641367973,
+    -1.3848327974828725,
+    0.7927377994680567
+  ],
+  "arrived": false,
+  "max_normal_acceleration": 0.10766742479863747,
+  "max_normal_angular_acceleration": 0.27017576400521737,
+  "kinematics": "dual_ackermann",
+  "note": "Ideal kinematic plant. Collision is latched and requires a pose reset."
+}

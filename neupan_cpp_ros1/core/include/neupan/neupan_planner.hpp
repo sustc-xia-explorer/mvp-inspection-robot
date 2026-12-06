@@ -16,6 +16,7 @@
 #include <string>
 
 #include "neupan/initial_path.hpp"
+#include "neupan/local_avoidance.hpp"
 #include "neupan/pan.hpp"
 #include "neupan/robot.hpp"
 #include "neupan/types.hpp"
@@ -42,6 +43,8 @@ class NeuPANPlanner {
     double length = 1.6;
     double width = 2.0;
     double wheelbase = 0.0;
+    DualAckermannLimits dual;
+    LocalAvoidanceOptions local_avoidance;
 
     InitialPath::Options ipath;
     PAN::Options pan;
@@ -59,7 +62,8 @@ class NeuPANPlanner {
   // must point to an exported .bin model; the value can also be overridden
   // by the second argument.
   static NeuPANPlanner fromYaml(const std::string& yaml_path,
-                                const std::string& checkpoint_override = "");
+                                const std::string& checkpoint_override = "",
+                                double forward_speed_limit = 0.0);
 
   struct Info {
     bool arrive = false;
@@ -75,6 +79,16 @@ class NeuPANPlanner {
     Mat3X ref_s;        // reference states
     Mat2X dune_points;  // visualization: points fed to DUNE
     Mat2X nrmp_points;  // visualization: closest points in NRMP
+    std::string motion_phase = "tracking";
+    double heading_error = 0.;
+    bool rotation_clearance_known = false;
+    bool jerk_boundary_recovery = false;
+    bool local_avoidance_active = false;
+    bool local_avoidance_blocked = false;
+    int local_avoidance_replans = 0;
+    std::string local_avoidance_reason="clear",local_avoidance_strategy="none";
+    int local_search_attempts=0,local_search_expanded=0,local_search_bounds_rejected=0;
+    double local_route_heading_error=0.;
   };
 
   // state: (3,1) x,y,theta; points: (2,N) global frame (N may be 0).
@@ -85,29 +99,45 @@ class NeuPANPlanner {
   // An actuator/bridge may apply less than requested. Feed that command back
   // so the next QP first step uses the actual execution history.
   // Same units as forward(): diff [v,w], omni WORLD-frame [vx,vy].
-  void setAppliedCommand(const Vec2& command);
+  void setAppliedCommand(const Vec2& command, double feedback_interval = 0.0);
+  // Physical velocity is an observation, not the previous commanded input.
+  // Dual-Ackermann command slew uses issued commands; stopping uses this
+  // signed measured motion. The ROS adapter separately checks its health.
+  void setMeasuredMotion(const Vec2& motion);
+  void resetCommandHistory();
+  const Vec2& measuredMotion() const { return measured_motion_; }
   void setCommandInterval(double seconds);
   void setReferenceSpeed(double speed) { ref_speed_ = speed; }
   // Override the internal nominal control sequence (testing / bridging).
   void setCurVelArray(const Mat2X& u) { cur_vel_array_ = u; }
   void updateInitialPathFromGoal(const Vec3& start, const Vec3& goal) {
     ipath_.updateInitialPathFromGoal(start, goal);
+    clearDualPath();
   }
   void setWaypoints(const std::vector<Vec3>& wps) {
     ipath_.setIpathWithWaypoints(wps);
+    clearDualPath();
   }
   void setInitialPath(std::vector<InitialPath::PathPoint> path) {
     ipath_.setInitialPath(std::move(path));
+    clearDualPath();
   }
   // Replan without a cold start: keeps progress and the nominal, unlike reset.
   void replaceInitialPath(std::vector<InitialPath::PathPoint> path,
                           const Vec3& state) {
     ipath_.replaceInitialPath(std::move(path), state);
+    clearDualPath();
   }
   double collisionThreshold() const { return cfg_.collision_threshold; }
   const Config& config() const { return cfg_; }
   bool isOmni() const { return cfg_.kinematics == Kinematics::Omni; }
+  bool isDualAckermann() const { return cfg_.kinematics == Kinematics::DualAckermann; }
+  // Only an external observed-free-space/map check may grant this. A front
+  // scan alone cannot certify the rear corners of a rotating rectangle.
+  void setRotationClearanceKnown(bool known) { rotation_clearance_known_=known; }
   const Vec2& appliedControl() const { return last_command_; }
+  // Committed dual-Ackermann route, including any local-avoidance detour.
+  const std::vector<Vec2>& localRoute() const { return dual_route_; }
 
   InitialPath& ipath() { return ipath_; }
   PAN& pan() { return pan_; }
@@ -121,9 +151,35 @@ class NeuPANPlanner {
   double ref_speed_;
   Mat2X cur_vel_array_;  // (2, T)
   Vec2 last_command_ = Vec2::Zero();  // internal polar control for omni
+  Vec2 previous_applied_ = Vec2::Zero(), applied_acceleration_ = Vec2::Zero();
+  Vec2 measured_motion_ = Vec2::Zero(), issued_acceleration_ = Vec2::Zero();
+  bool measured_motion_mode_ = false;
   double command_dt_ = 0.0;
   Vec2 emitCommand(const Vec2& requested, Info& info);
   void normalizeDirection();
+  InitialPath::NomRef dualReference(const Vec3& state);
+  enum class DualPhase { Drive, BrakeToTurn, Spin, BrakeToDrive, AwaitCoverage };
+  DualPhase dual_phase_=DualPhase::Drive;
+  std::vector<Vec2> dual_route_;
+  std::vector<Vec2> original_dual_route_;
+  size_t original_dual_segment_=0;
+  size_t dual_segment_=0;
+  bool dual_corner_pending_=false, rotation_clearance_known_=false;
+  double dual_target_yaw_=0., dual_heading_error_=0.;
+  bool local_avoidance_active_=false;
+  int local_avoidance_side_=0,local_avoidance_replans_=0;
+  double local_retry_elapsed_=.5;
+  int local_original_clear_samples_=0;
+  bool local_waiting_=false;
+  LocalDetour last_local_search_;
+  const char* dualPhaseName() const;
+  void clearDualPath() {
+    dual_route_.clear();dual_segment_=0;dual_corner_pending_=false;dual_phase_=DualPhase::Drive;
+    original_dual_route_.clear();original_dual_segment_=0;
+    local_avoidance_active_=false;local_avoidance_side_=0;local_avoidance_replans_=0;
+    local_retry_elapsed_=.5;local_waiting_=false;last_local_search_=LocalDetour{};
+    local_original_clear_samples_=0;
+  }
 };
 
 }  // namespace neupan

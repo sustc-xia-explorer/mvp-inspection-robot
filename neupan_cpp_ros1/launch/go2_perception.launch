@@ -1,0 +1,53 @@
+<launch>
+  <arg name="start_lidar" default="true" />
+  <arg name="start_fast_lio" default="true" />
+  <arg name="lidar_config" default="$(find neupan_cpp_ros1)/config/go2_mid360.json" />
+  <arg name="save_pcd" default="false" />
+  <arg name="publish_mount_tf" default="true" />
+  <arg name="publish_local_map_tf" default="true" />
+  <arg name="map_frame" default="map" />
+  <arg name="base_frame" default="base_link" />
+  <arg name="ground_frame" default="go2_slam_ground" />
+  <arg name="base_height" default="0.32" />
+  <arg name="ground_z" value="$(eval -float(arg('base_height')))" />
+  <arg name="camera_init_z" value="$(eval 0.034836331 + float(arg('base_height')))" />
+  <arg name="cloud_topic" default="/neupan/obstacle_cloud" />
+  <arg name="min_height" default="0.03" />
+  <arg name="max_height" default="1.00" />
+
+  <include if="$(arg start_lidar)" file="$(find livox_ros_driver2)/launch_ROS1/msg_MID360.launch">
+    <arg name="xfer_format" value="1" />
+    <arg name="multi_topic" value="0" />
+    <arg name="publish_freq" value="10.0" />
+  </include>
+  <param if="$(arg start_lidar)" name="/user_config_path" type="string" value="$(arg lidar_config)" />
+
+  <!-- Go2 base to lidar: (0.187, 0, 0.0803) m, +13 degrees about Y.
+       Livox IMU in lidar coordinates: (0.011, 0.02329, -0.04412) m.
+       FAST-LIO publishes camera_init -> body at the Livox IMU. -->
+  <node if="$(arg publish_mount_tf)" pkg="tf2_ros" type="static_transform_publisher"
+        name="go2_imu_to_base"
+        args="-0.175143632 -0.023290000 -0.076187763 0 -0.113203214 0 0.993571856 body $(arg base_frame)" />
+  <!-- The shared perception configuration measures heights from the local floor. -->
+  <node pkg="tf2_ros" type="static_transform_publisher" name="go2_base_to_ground"
+        args="0 0 $(arg ground_z) 0 0 0 1 $(arg base_frame) $(arg ground_frame)" />
+  <!-- Start on level ground at the configured standing height to align map with the floor. -->
+  <node if="$(arg publish_local_map_tf)" pkg="tf2_ros" type="static_transform_publisher"
+        name="go2_map_to_camera_init"
+        args="0.187793230 0.023290000 $(arg camera_init_z) 0 0.113203214 0 0.993571856 $(arg map_frame) camera_init" />
+
+  <include file="$(find neupan_cpp_ros1)/launch/fw_mini_livox_filter.launch">
+    <arg name="target_frame" value="$(arg ground_frame)" />
+    <!-- Keep Go2's existing close-obstacle input; the 20 cm exclusion is FW-mini only. -->
+    <arg name="obstacle_min_clearance" value="0.0" />
+  </include>
+  <include if="$(arg start_fast_lio)" file="$(find neupan_cpp_ros1)/launch/fw_mini_fastlio.launch">
+    <arg name="save_pcd" value="$(arg save_pcd)" />
+  </include>
+  <include file="$(find neupan_cpp_ros1)/launch/livox_scan.launch">
+    <arg name="cloud_topic" value="$(arg cloud_topic)" />
+    <arg name="target_frame" value="$(arg ground_frame)" />
+    <arg name="min_height" value="$(arg min_height)" />
+    <arg name="max_height" value="$(arg max_height)" />
+  </include>
+</launch>

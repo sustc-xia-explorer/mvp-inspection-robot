@@ -1,0 +1,129 @@
+{
+  "hardware_connected": false,
+  "live_safety_modified": false,
+  "current_goal_heading_error_degrees": -176.63601638979424,
+  "results": [
+    {
+      "case": "snapshot_protected",
+      "collision_output_bypassed": false,
+      "hardware_feedback_gate_bypassed": true,
+      "simulated_rotation_permission": false,
+      "rate_constraints_relaxed": false,
+      "pose_fixed": true,
+      "pose_rotated_to_goal": false,
+      "real_obstacle_snapshot": true,
+      "cycles": 30,
+      "max_v": 0.0,
+      "max_abs_w": 0.0,
+      "phases": [
+        "await_rotation_clearance"
+      ],
+      "stop_cycles": 30,
+      "solved_cycles": 30,
+      "arrived": false,
+      "final_virtual_pose": [
+        0.22472044547329237,
+        -0.018069847924650193,
+        -0.0010759160435251066
+      ]
+    },
+    {
+      "case": "snapshot_stop_bypass_parked",
+      "collision_output_bypassed": true,
+      "hardware_feedback_gate_bypassed": true,
+      "simulated_rotation_permission": true,
+      "rate_constraints_relaxed": false,
+      "pose_fixed": true,
+      "pose_rotated_to_goal": false,
+      "real_obstacle_snapshot": true,
+      "cycles": 30,
+      "max_v": 4.8141324511987535e-12,
+      "max_abs_w": 0.012000051422948597,
+      "phases": [
+        "center_spin"
+      ],
+      "stop_cycles": 30,
+      "solved_cycles": 30,
+      "arrived": false,
+      "final_virtual_pose": [
+        0.22472044547329237,
+        -0.018069847924650193,
+        -0.0010759160435251066
+      ]
+    },
+    {
+      "case": "snapshot_rate_relaxed_parked",
+      "collision_output_bypassed": true,
+      "hardware_feedback_gate_bypassed": true,
+      "simulated_rotation_permission": true,
+      "rate_constraints_relaxed": true,
+      "pose_fixed": true,
+      "pose_rotated_to_goal": false,
+      "real_obstacle_snapshot": true,
+      "cycles": 30,
+      "max_v": 1.8080944004500947e-22,
+      "max_abs_w": 0.4000000000000001,
+      "phases": [
+        "center_spin"
+      ],
+      "stop_cycles": 30,
+      "solved_cycles": 30,
+      "arrived": false,
+      "final_virtual_pose": [
+        0.22472044547329237,
+        -0.018069847924650193,
+        -0.0010759160435251066
+      ]
+    },
+    {
+      "case": "snapshot_already_facing_goal",
+      "collision_output_bypassed": true,
+      "hardware_feedback_gate_bypassed": true,
+      "simulated_rotation_permission": true,
+      "rate_constraints_relaxed": true,
+      "pose_fixed": true,
+      "pose_rotated_to_goal": true,
+      "real_obstacle_snapshot": true,
+      "cycles": 30,
+      "max_v": 0.15610162154090482,
+      "max_abs_w": 0.4000000000000001,
+      "phases": [
+        "forward_tracking"
+      ],
+      "stop_cycles": 30,
+      "solved_cycles": 30,
+      "arrived": false,
+      "final_virtual_pose": [
+        0.22472044547329237,
+        -0.018069847924650193,
+        -3.083955979652102
+      ]
+    },
+    {
+      "case": "virtual_turn_then_drive_no_obstacles",
+      "collision_output_bypassed": true,
+      "hardware_feedback_gate_bypassed": true,
+      "simulated_rotation_permission": true,
+      "rate_constraints_relaxed": true,
+      "pose_fixed": false,
+      "pose_rotated_to_goal": false,
+      "real_obstacle_snapshot": false,
+      "cycles": 157,
+      "max_v": 0.15729746219577767,
+      "max_abs_w": 0.4000000000000001,
+      "phases": [
+        "brake_after_turn",
+        "center_spin",
+        "forward_tracking"
+      ],
+      "stop_cycles": 0,
+      "solved_cycles": 156,
+      "arrived": true,
+      "final_virtual_pose": [
+        -0.6368040417318718,
+        -0.06764756201131596,
+        -3.0697866383451147
+      ]
+    }
+  ]
+}

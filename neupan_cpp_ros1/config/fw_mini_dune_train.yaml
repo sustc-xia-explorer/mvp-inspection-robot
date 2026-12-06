@@ -1,20 +1,36 @@
-# Run with the existing Python NeuPAN training environment on the development PC.
-# Include protruding equipment in length/width before training and export.
+# New 0.85 x 0.55 m rectangular vehicle, separate from the FW-mini model.
+# wheelbase below is the footprint reference offset, NOT the 0.42 m physical axle distance.
 device: cpu
 robot:
   kinematics: diff
-  length: 0.495
-  width: 0.360
+  length: 0.85
+  width: 0.55
   wheelbase: 0.0
 train:
   direct_train: true
-  model_name: fw_mini
+  model_name: rect85x55_4ws_v1
   data_size: 100000
-  data_range: [-5, -5, 5, 5]
+  data_range:
+  - -5
+  - -5
+  - 5
+  - 5
   batch_size: 256
   epoch: 5000
   valid_freq: 250
   save_freq: 500
-  lr: 5.0e-5
+  lr: 5.0e-05
   lr_decay: 0.5
   decay_freq: 1500
+vehicle_metadata:
+  name: rect85x55_4ws_v1
+  units: metres
+  length: 0.85
+  width: 0.55
+  height: 0.87
+  front_track_width: 0.46
+  rear_track_width: 0.49
+  axle_distance: 0.42
+  footprint_reference: rectangle_center
+  training_scope: DUNE geometry only; asymmetric front/rear track runtime kinematics
+    are not adapted

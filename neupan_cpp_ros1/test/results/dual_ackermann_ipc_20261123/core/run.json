@@ -1,0 +1,12 @@
+{
+  "binary_sha256": "d1f371862561ef6a58c89caccf8240e2d65d916e59265b0e8c532bcc2208666a",
+  "planner_sha256": "4ef1803ba5b6c04a493543e17985b157a9aebe546691e5792ce09fbfb31fb987",
+  "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+  "validation_sha256": "edcbcab1cbc0910144a3025c4d1dc5ec30c563ad377aa92868df4cba0f4a654d",
+  "scenario_count": 30,
+  "selected_cases": "all",
+  "timeout_sim_seconds": 360.0,
+  "sensor_fov_degrees": 180,
+  "vehicle_connected": false,
+  "started_local": "2026-11-23 21:48:31 +0800"
+}

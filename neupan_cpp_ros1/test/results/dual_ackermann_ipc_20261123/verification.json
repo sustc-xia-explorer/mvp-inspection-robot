@@ -1,0 +1,10 @@
+{
+  "passed": true,
+  "profile": "FW-4WS-FRONT-V1.1",
+  "source_files_verified": 274,
+  "native_cases": 30,
+  "ros1_closed_loops": 3,
+  "replay_samples_per_model": 270,
+  "hardware_files_unchanged": true,
+  "hardware_started": false
+}

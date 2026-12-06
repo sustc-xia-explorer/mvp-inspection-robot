@@ -13,16 +13,46 @@
 #pragma once
 
 #include <string>
+#include <array>
+#include <cmath>
 
 #include "neupan/types.hpp"
 
 namespace neupan {
 
-enum class Kinematics { Diff, Omni };
+enum class Kinematics { Diff, Omni, DualAckermann };
 const char* kinematicsName(Kinematics model);
 Kinematics parseKinematics(const std::string& model);
 Vec2 worldToBody(const Vec2& velocity, double yaw);
 Vec2 bodyToWorld(const Vec2& velocity, double yaw);
+
+// Symmetric four-wheel steering about the footprint center. These axle/track
+// dimensions are NOT rectangle()'s historical footprint-origin offset.
+struct DualAckermannLimits {
+  // Opt-in continuous rolling turns; legacy/hardware profiles retain their
+  // previously validated brake/spin policy until explicitly selected.
+  bool continuous_turns = false;
+  bool curvature_reference = false;
+  double axle_distance = 0.350, track_width = 0.250, wheel_radius = 0.070;
+  double steering_limit = 1.1344640138;  // 65 deg, simulation assumption
+  double rolling_steering_limit = 0.6108652382;  // 35 deg
+  double steering_rate = 0.8, wheel_speed_limit = 0.25;
+  double heading_enter = 0.5235987756, heading_exit = 0.1047197551;
+  double lookahead = 0.24, corner_angle = 0.8726646260, corner_stop_distance = 0.045;
+  double corner_handover_distance = 0.08;
+  double braking_acceleration = 0.10, reaction_time = 0.30;
+  double linear_jerk = 0.6, angular_jerk = 1.5;
+  double command_linear_jerk = 0.4, command_angular_jerk = 1.2;
+  double wheelOrbitRadius() const { return std::hypot(axle_distance/2.,track_width/2.); }
+  double rollingCurvature() const {
+    const double tangent=std::tan(rolling_steering_limit);
+    return tangent/(axle_distance/2.+track_width/2.*tangent);
+  }
+};
+struct WheelCommand { double steering=0., speed=0.; };
+// Order: LF, RF, LR, RR; signed speeds choose steering in [-pi/2,pi/2].
+std::array<WheelCommand,4> dualAckermannWheels(const Vec2& body_control,
+                                           const DualAckermannLimits& limits);
 
 // Port of neupan/robot/robot.py: robot geometry (convex hull G x <= h),
 // velocity/acceleration bounds, and linearized kinematics.
@@ -58,6 +88,7 @@ class Robot {
   Mat2X vertices;   // (2, N) CCW
   Mat G;            // (E, 2)
   Vec h;            // (E,)
+  DualAckermannLimits dual;
 };
 
 // Port of neupan.util.gen_inequal_from_vertex: convex polygon (2, N),

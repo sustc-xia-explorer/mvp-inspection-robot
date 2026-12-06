@@ -1,0 +1,11 @@
+{
+  "passed": true,
+  "hardware_started": false,
+  "phase": "mapping",
+  "map_file": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/test/results/saved_map_20261205/ros_roundtrip_v2/mapping/2d/map_20261205_160921_875066_f063d8.yaml",
+  "pcd_file": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/test/results/saved_map_20261205/ros_roundtrip_v2/mapping/2d/../3d/map_20261205_160921_875066_f063d8.pcd",
+  "saved_points": 2438,
+  "unknown_cells": 97222,
+  "separate_directories": true,
+  "physical_command_topics": []
+}

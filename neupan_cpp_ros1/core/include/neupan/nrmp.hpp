@@ -65,7 +65,8 @@ class NRMP {
   Result solve(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
                const Vec& ref_us, const std::vector<Mat>& fa_list,
                const std::vector<Vec>& fb_list,
-               const Vec2* applied_command = nullptr, double command_dt = 0.0);
+               const Vec2* applied_command = nullptr, double command_dt = 0.0,
+               const Vec2* applied_acceleration = nullptr);
 
   // Port of generate_coefficient_parameter_value: build fa/fb for stages
   // 1..T from the DUNE outputs (mu/lam/points are distance-sorted, the
@@ -81,6 +82,8 @@ class NRMP {
     initialized_ = false;
   }
   const NRMPParams& params() const { return p_; }
+  void setDualSpin(bool spin) { dual_spin_ = spin; }
+  bool jerkBoundaryRecovery() const { return jerk_boundary_recovery_; }
 
   // Objective in the original cvxpy form, evaluated at a given solution.
   double objective(const Mat3X& s, const Mat2X& u, const Vec& d,
@@ -93,7 +96,8 @@ class NRMP {
   void assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
                 const Vec& ref_us, const std::vector<Mat>& fa_list,
                 const std::vector<Vec>& fb_list,
-                const Vec2* applied_command, double command_dt);
+                const Vec2* applied_command, double command_dt,
+                const Vec2* applied_acceleration);
 
   Robot robot_;
   NRMPParams p_;
@@ -105,6 +109,8 @@ class NRMP {
 
   std::unique_ptr<OsqpEigen::Solver> solver_;
   bool initialized_ = false;
+  bool dual_spin_ = false;
+  bool jerk_boundary_recovery_ = false;
 };
 
 }  // namespace neupan

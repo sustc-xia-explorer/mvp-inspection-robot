@@ -1,0 +1,4 @@
+<launch>
+  <node pkg="rviz" type="rviz" name="go2_rviz"
+        args="-d $(find neupan_cpp_ros1)/rviz/go2.rviz" output="screen" />
+</launch>

@@ -1,7 +1,15 @@
 <launch>
-  <!-- Existing 2026-10-24 installation transforms. Do not start duplicate publishers. -->
-  <node pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_body_to_base"
-        args="0.193265 -0.017885 -0.288024 0.00831536 -0.64253640 0.00831536 0.76616492 body base_link" />
-  <node pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_map_to_camera_init"
-        args="0.25 0.023 0.24 -0.00831536 0.64253640 -0.00831536 0.76616492 map camera_init" />
+  <!-- Horizontal MID360S mounting, 2026-11-21 initial calibration.
+       X forward, Y left, base origin is footprint center on the local floor.
+       Housing front flush with chassis front; LiDAR optical origin x=0.215 m.
+       IMU height 0.300 m from ground fit. Translations remain mount estimates.
+       body is the built-in IMU frame, not the LiDAR optical origin.
+       These two transforms are inverses for FAST-LIO's initial body pose.
+       Keep only one publisher for each child frame. -->
+  <arg name="publish_body_to_base" default="true" />
+  <arg name="publish_map_to_camera_init" default="true" />
+  <node if="$(arg publish_body_to_base)" pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_body_to_base"
+        args="-0.220146915 -0.029762615 -0.303269290 -0.009314536 -0.008466010 0.000078863 0.999920777 body base_link" />
+  <node if="$(arg publish_map_to_camera_init)" pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_map_to_camera_init"
+        args="0.225258853 0.024107867 0.300000000 0.009314536 0.008466010 -0.000078863 0.999920777 map camera_init" />
 </launch>

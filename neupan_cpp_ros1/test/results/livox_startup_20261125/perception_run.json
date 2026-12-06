@@ -1,0 +1,31 @@
+{
+  "profile": "FW-4WS-FRONT-V1.1",
+  "gear": 6,
+  "speed_limit": 0.05,
+  "package_root": "/home/xxz/work/neupan_fw_mini_hardware_update_20261028/neupan_cpp_ros1",
+  "activate": "/home/xxz/neupan_omni_hardware_build/activate.bash",
+  "livox_ws": "/home/xxz/work/ws_livox",
+  "driver_ws": "/home/xxz/work/mvp_ws",
+  "can_interface": null,
+  "can_bitrate": 500000,
+  "ros_master_uri": "http://127.0.0.1:11341",
+  "bridge_only": false,
+  "rviz": false,
+  "recording": false,
+  "pcd_saving": false,
+  "perception_only": true,
+  "perception_sha256": "fc5dd464a0dd92196d1ac2e0705041174f5621f9a5dcdeae1b1d7ea82694f11b",
+  "installation_tf_sha256": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+  "planner_sha256": "e89275c61b208ad7e845e866299f5ebc2106b7ffd4396c0ac7f2448872fbc21b",
+  "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+  "started": [
+    "master",
+    "livox",
+    "static_tf",
+    "cloud_filter",
+    "fastlio",
+    "scan"
+  ],
+  "reused": [],
+  "ready": true
+}

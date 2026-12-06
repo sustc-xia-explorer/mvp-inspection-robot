@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="12" failures="0" disabled="0" errors="0" time="0.193" timestamp="2026-12-06T17:14:51.583" name="AllTests">
+  <testsuite name="LocalAvoidance" tests="12" failures="0" disabled="0" skipped="0" errors="0" time="0.193" timestamp="2026-12-06T17:14:51.583">
+    <testcase name="SuppliesDetourWithoutChangingGlobalPath" status="run" result="completed" time="0.003" timestamp="2026-12-06T17:14:51.583" classname="LocalAvoidance" />
+    <testcase name="ClearNarrowCorridorIsNotBlockedByDesiredExtraBuffer" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.586" classname="LocalAvoidance" />
+    <testcase name="NoFeasibleDetourKeepsBlockedStatus" status="run" result="completed" time="0.009" timestamp="2026-12-06T17:14:51.586" classname="LocalAvoidance" />
+    <testcase name="EmptyScanDoesNotInventAPath" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.596" classname="LocalAvoidance" />
+    <testcase name="HeadingGateDoesNotVetoForwardSearch" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.596" classname="LocalAvoidance" />
+    <testcase name="ShortPreviewStillTriesKinematicSearch" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.596" classname="LocalAvoidance" />
+    <testcase name="RemovedObstacleAllowsSmoothReturnToOriginalFromRecordedPose" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.596" classname="LocalAvoidance" />
+    <testcase name="PlannerRestoresOriginalWithoutReplacingTheGoal" status="run" result="completed" time="0.168" timestamp="2026-12-06T17:14:51.596" classname="LocalAvoidance" />
+    <testcase name="DisabledPolicyPreservesPreviousCoreBehavior" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.765" classname="LocalAvoidance" />
+    <testcase name="CanMoveAwayWhenAlreadyInsideExtraPlanningBuffer" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.765" classname="LocalAvoidance" />
+    <testcase name="InvalidPolicyParametersAreRejected" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.765" classname="LocalAvoidance" />
+    <testcase name="ShortRecordedApproachHasAForwardCurvatureDetour" status="run" result="completed" time="0.01" timestamp="2026-12-06T17:14:51.766" classname="LocalAvoidance" />
+  </testsuite>
+</testsuites>

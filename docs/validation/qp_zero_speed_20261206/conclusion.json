@@ -1,0 +1,30 @@
+{
+  "session": "/home/xxz/neupan_hardware_results/startup_20261206_174155_82238",
+  "inspected_window_utc_seconds": [
+    1796550745,
+    1796550910
+  ],
+  "collision_threshold": 0.01,
+  "route_replan_margin": 0.04,
+  "route_check_full_extra_gap": 0.05,
+  "new_detour_full_extra_gap": 0.09,
+  "nrmp_d_min": 0.14,
+  "nrmp_d_max": 0.24,
+  "nrmp_ro_obs": 600.0,
+  "stationary_bridge_span_seconds": 111.19833769999968,
+  "fault_count_start": "2332",
+  "fault_count_end": "2332",
+  "solver_status_counts": {
+    "1": 1120
+  },
+  "local_blocked_counts": {
+    "false": 1120
+  },
+  "hard_stop_counts": {
+    "false": 1120
+  },
+  "read_only_remote": true,
+  "physical_motion_commanded": false,
+  "code_or_configuration_modified": false,
+  "replay_note": "Frozen recorded pose and detour; obstacle input present -> numerical zero, absent -> ~0.15 m/s. Not a closed-loop success claim."
+}

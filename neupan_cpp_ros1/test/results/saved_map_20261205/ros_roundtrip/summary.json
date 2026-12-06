@@ -1,0 +1,9 @@
+{
+  "mapping": {
+    "passed": false,
+    "hardware_started": false,
+    "phase": "mapping",
+    "error": "RuntimeError('Timeout waiting for observed grid')"
+  },
+  "passed": false
+}

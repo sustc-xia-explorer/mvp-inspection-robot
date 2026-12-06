@@ -26,8 +26,10 @@ class World:
         self.config = yaml.safe_load(self.scenario_file.read_text())
         self.planner = yaml.safe_load(self.robot_file.read_text())
         self.robot = self.planner['robot']
-        if self.robot['kinematics'] not in ('diff', 'omni'):
-            raise ValueError('This virtual plant supports diff or omni')
+        if self.robot['kinematics'] not in ('diff', 'omni', 'dual_ackermann'):
+            raise ValueError('This virtual plant supports diff, omni or dual_ackermann')
+        if self.robot['kinematics']=='dual_ackermann':
+            self.robot['dual_ackermann']=self.planner.get('dual_ackermann',{})
         self.map_file = self.scenario_file.parent/self.config['map_file']
         environment = yaml.safe_load(self.map_file.read_text())
         self.width, self.height = [float(environment['world'][x]) for x in ('width', 'height')]
@@ -37,6 +39,11 @@ class World:
         self.margin = float(self.config.get('safety_margin', .04))
         self.global_options = (self.config.get('omni_global_planner', {})
                                if self.robot['kinematics'] == 'omni' else {})
+        if self.robot['kinematics']=='dual_ackermann':
+            self.global_options=self.config.get('dual_ackermann_global_planner',{})
+            if self.robot['dual_ackermann'].get('continuous_turns',False):
+                self.global_options={**self.global_options,
+                                     **self.planner.get('dual_ackermann_global_planner',{})}
         self.margin = float(self.global_options.get('safety_margin', self.margin))
         self.fixed_footprint = self.global_options.get('footprint', 'circle') == 'fixed_heading'
         self.clearance_weight = float(self.global_options.get('clearance_weight', 0.))
@@ -60,6 +67,10 @@ class World:
                     self.scene['walls'].append((*a, *b))
             else:
                 raise ValueError('Unsupported obstacle: '+str(shape['type']))
+        # Clicked/real-time obstacles: scanned by the virtual sensor and used
+        # for the true collision check, but never added to the static global
+        # map or its A* route.
+        self.live_circles = []
         self.nx, self.ny = math.ceil(self.width/self.resolution), math.ceil(self.height/self.resolution)
         self.prepare_footprint(self.planning_yaw)
         self.occupied, self.blocked = [], set()
@@ -123,21 +134,27 @@ class World:
             result = min(result, math.hypot(x-cx, y-cy)-radius)
         return result
 
+    def live_scene(self):
+        return dict(circles=self.scene['circles']+self.live_circles,
+                    walls=self.scene['walls'])
+
     def clearance(self, state):
         if self.point_clearance(*state[:2]) <= 0:
             return min(0, self.point_clearance(*state[:2]))
-        return clearance(state, self.scene, self.robot['length'], self.robot['width'],
+        return clearance(state, self.live_scene(), self.robot['length'], self.robot['width'],
                          self.robot.get('wheelbase', 0)/2)
 
     def scan(self, state):
         sensor = self.config['sensor']
+        scene = self.live_scene()
         sx, sy, yaw = sensor_pose(state, sensor['offset'])
         beams, limit = int(sensor['beams']), float(sensor['range_max'])
         ranges, points = [], []
         for i in range(beams):
-            angle = -math.pi+2*math.pi*i/(beams-1)
+            angle_min,angle_max=sensor.get('angle_min',-math.pi),sensor.get('angle_max',math.pi)
+            angle = angle_min+(angle_max-angle_min)*i/(beams-1)
             direction = (math.cos(yaw+angle), math.sin(yaw+angle))
-            distance = ray_range((sx, sy), direction, self.scene['circles'], self.scene['walls'], limit)
+            distance = ray_range((sx, sy), direction, scene['circles'], scene['walls'], limit)
             if distance < sensor['range_min']:
                 distance = float('nan')
             ranges.append(distance)
@@ -162,6 +179,9 @@ class World:
                    > self.margin for k in range(count+1))
 
     def route(self, start, goal):
+        start_pose=[*start[:2],start[2] if len(start)>2 else self.planning_yaw]
+        if self.robot['kinematics']=='dual_ackermann' and len(start)>2:
+            self.planning_yaw=float(start[2])
         if self.fixed_footprint and len(start)>2 and abs(start[2]-self.planning_yaw)>1e-8:
             self.prepare_footprint(start[2])
             self.blocked.clear()
@@ -196,86 +216,19 @@ class World:
                         path.extend(part if not path else part[1:])
                 finally:self.config=saved
                 return path
-        start, goal = tuple(start[:2]), tuple(goal[:2])
-        source, target = self.cell(start), self.cell(goal)
-        if not self.free(source) or not self.free(target):
-            raise ValueError('Start/goal is outside the map or inside the inflated obstacle margin')
-        queue, cost, parent = [(math.dist(source, target), 0., source)], {source: 0.}, {}
-        while queue:
-            _, g, current = heapq.heappop(queue)
-            if g > cost[current]+1e-10:
-                continue
-            if current == target:
-                break
-            for dx, dy in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)]:
-                neighbour = current[0]+dx, current[1]+dy
-                if not self.free(neighbour):
-                    continue
-                if dx and dy and (not self.free((current[0]+dx, current[1])) or
-                                  not self.free((current[0], current[1]+dy))):
-                    continue
-                penalty = self.planning_penalty(min(self.planning_gaps[current],self.planning_gaps[neighbour]))
-                candidate = g+math.hypot(dx, dy)*penalty
-                if candidate < cost.get(neighbour, float('inf')):
-                    cost[neighbour], parent[neighbour] = candidate, current
-                    heapq.heappush(queue, (candidate+math.dist(neighbour, target), candidate, neighbour))
-        else:
-            raise ValueError('No route for the inflated FW-mini footprint')
-        cells = [target]
-        while cells[-1] != source:
-            cells.append(parent[cells[-1]])
-        raw = [start]+[self.point(c) for c in reversed(cells)]+[goal]
-        raw = [p for i, p in enumerate(raw) if not i or math.dist(p, raw[i-1]) > 1e-8]
-        prefix_cost = [0.]
-        if self.clearance_weight > 0:
-            for a,b in zip(raw,raw[1:]):
-                prefix_cost.append(prefix_cost[-1]+self.segment_cost(a,b))
-        sparse, index = [raw[0]], 0
-        while index < len(raw)-1:
-            end = len(raw)-1
-            while end > index+1:
-                feasible = self.segment_free(raw[index],raw[end])
-                if feasible and (self.clearance_weight <= 0 or self.segment_cost(raw[index],raw[end])
-                                 <= 1.02*(prefix_cost[end]-prefix_cost[index])):
-                    break
-                end -= 1
-            if not self.segment_free(raw[index], raw[end]):
-                raise ValueError('Start/goal cannot connect safely to the grid')
-            sparse.append(raw[end])
-            index = end
-        # Round corners with quadratic Bezier arcs; retain the original corner
-        # if any sampled arc segment leaves the inflated free space.
-        rounded = [sparse[0]]
-        for a, b, c in zip(sparse, sparse[1:], sparse[2:]):
-            cut = min(float(self.global_options.get('corner_cut', .45)), .3*math.dist(a, b), .3*math.dist(b, c))
-            p = tuple(b[k]+(a[k]-b[k])*cut/math.dist(a, b) for k in (0, 1))
-            q = tuple(b[k]+(c[k]-b[k])*cut/math.dist(b, c) for k in (0, 1))
-            arc = [tuple((1-t)**2*p[k]+2*t*(1-t)*b[k]+t*t*q[k] for k in (0, 1))
-                   for t in [i/12 for i in range(13)]]
-            chain = [rounded[-1]]+arc
-            if all(self.segment_free(x, y) for x, y in zip(chain, chain[1:])):
-                rounded.extend(arc)
-            else:
-                rounded.append(b)
-        rounded.append(sparse[-1])
-        path = [rounded[0]]
-        for a, b in zip(rounded, rounded[1:]):
-            spacing = float(self.global_options.get('path_spacing', .04))
-            count = max(1, math.ceil(math.dist(a, b)/spacing))
-            path.extend(tuple(a[k]+(b[k]-a[k])*i/count for k in (0, 1)) for i in range(1, count+1))
-        if len(path) < 2:
-            path.append(goal)
-        return path
+        from grid_astar import route
+        return route(self, start_pose, goal)
 
 
 def run_ros():
     import rospy
     import tf2_ros
-    from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, TransformStamped, Twist, TwistStamped
+    from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, PointStamped, TransformStamped, Twist, TwistStamped
     from nav_msgs.msg import OccupancyGrid, Odometry, Path as ROSPath
     from sensor_msgs.msg import LaserScan
     from std_msgs.msg import Bool
     from diagnostic_msgs.msg import DiagnosticArray
+    from std_srvs.srv import Trigger, TriggerResponse
     from visualization_msgs.msg import Marker, MarkerArray
 
     class Simulation:
@@ -305,9 +258,11 @@ def run_ros():
             self.history = ROSPath()
             self.tf, self.static = tf2_ros.TransformBroadcaster(), tf2_ros.StaticTransformBroadcaster()
             self.applied_pub = rospy.Publisher('applied_cmd_vel', TwistStamped, queue_size=1)
+            self.coverage_pub=rospy.Publisher('rotation_clearance',Bool,queue_size=1)
             self.scan_pub = rospy.Publisher('scan', LaserScan, queue_size=1)
             self.map_pub = rospy.Publisher('map', OccupancyGrid, queue_size=1, latch=True)
             self.obstacles_pub = rospy.Publisher('obstacles', MarkerArray, queue_size=1, latch=True)
+            self.live_pub = rospy.Publisher('live_obstacles', MarkerArray, queue_size=1, latch=True)
             self.markers_pub = rospy.Publisher('vehicle', MarkerArray, queue_size=1)
             self.path_pub = rospy.Publisher('initial_path', ROSPath, queue_size=1, latch=True)
             self.trace_pub = rospy.Publisher('actual_path', ROSPath, queue_size=1)
@@ -318,7 +273,9 @@ def run_ros():
                          rospy.Subscriber('goal', PoseStamped, self.on_goal, queue_size=1),
                          rospy.Subscriber('initialpose', PoseWithCovarianceStamped, self.on_pose, queue_size=1),
                          rospy.Subscriber('neupan_arrive', Bool, self.on_arrive, queue_size=1),
-                         rospy.Subscriber('neupan_initial_path', ROSPath, self.on_reference, queue_size=1)]
+                         rospy.Subscriber('neupan_initial_path', ROSPath, self.on_reference, queue_size=1),
+                         rospy.Subscriber('clicked_point', PointStamped, self.on_clicked_point, queue_size=10)]
+            rospy.Service('~clear_live_obstacles', Trigger, self.clear_live_obstacles)
             output = Path(rospy.get_param('~output', str(Path.home()/'neupan_sim_results/rviz'))).expanduser()
             self.output = create_output_directory(output)
             self.log = (self.output/'trajectory.csv').open('w', newline='')
@@ -328,7 +285,9 @@ def run_ros():
                                   'applied_vy' if self.omni else 'applied_w', 'true_clearance', 'arrived', 'collision',
                                   'dt', 'acceleration', 'direction_rate' if self.omni else 'angular_acceleration', 'stop_override',
                                   'solved','solver_status','planner_ms','control_speed','control_direction',
-                                  'active','acknowledged','goal_x','goal_y','goal_distance'])
+                                  'active','acknowledged','goal_x','goal_y','goal_distance']+
+                                 (['motion_phase','steering_alignment']+['steer_'+str(i) for i in range(4)]
+                                  if self.plant.model=='dual_ackermann' else []))
             (self.output/'planner.yaml').write_text(self.world.robot_file.read_text())
             (self.output/'scenario.yaml').write_text(self.world.scenario_file.read_text())
             (self.output/'map.yaml').write_text(self.world.map_file.read_text())
@@ -392,6 +351,38 @@ def run_ros():
             yaw = math.atan2(2*(q.w*q.z+q.x*q.y), 1-2*(q.y*q.y+q.z*q.z))
             with self.lock:
                 self.pending_pose = [p.x, p.y, yaw]
+
+        def on_clicked_point(self, msg):
+            if msg.header.frame_id and msg.header.frame_id != self.frame:
+                rospy.logwarn('Clicked point frame must be %s', self.frame)
+                return
+            radius = float(rospy.get_param('~live_obstacle_radius', .2))
+            with self.lock:
+                self.world.live_circles.append((msg.point.x, msg.point.y, radius))
+                self.publish_live_obstacles()
+            rospy.loginfo('Live obstacle added at (%.2f, %.2f), radius %.2f m', msg.point.x, msg.point.y, radius)
+
+        def clear_live_obstacles(self, _request):
+            with self.lock:
+                count = len(self.world.live_circles)
+                self.world.live_circles.clear()
+                self.publish_live_obstacles()
+            return TriggerResponse(True, 'cleared %d live obstacles' % count)
+
+        def publish_live_obstacles(self):
+            stamp = rospy.Time.now()
+            array = MarkerArray()
+            for i, (x, y, radius) in enumerate(self.world.live_circles):
+                marker = self.marker(i, Marker.CYLINDER, stamp, 'live_obstacles')
+                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, .15
+                marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, .3
+                marker.color.r, marker.color.g, marker.color.b, marker.color.a = 1., .15, .1, .95
+                array.markers.append(marker)
+            if not array.markers:
+                marker = self.marker(0, Marker.CYLINDER, stamp, 'live_obstacles')
+                marker.action = Marker.DELETE
+                array.markers.append(marker)
+            self.live_pub.publish(array)
 
         def path_message(self, path, stamp):
             msg = ROSPath()
@@ -597,13 +588,19 @@ def run_ros():
                         applied.twist.angular.z = w
                     self.applied_pub.publish(applied)
                     self.publish_state(stamp, v, w, self.world.clearance(self.state))
+                    if self.plant.model=='dual_ackermann':
+                        # Simulator-only STATIC map certificate for the complete
+                        # swept circle, not an inference from the front scan.
+                        known=self.world.point_clearance(*self.state[:2])-self.world.radius>=.10
+                        self.coverage_pub.publish(Bool(data=known))
                     if now-last_scan >= 1/scan_hz:
                         last_scan = now
                         ranges, _ = self.world.scan(self.state)
                         scan = LaserScan()
                         scan.header.stamp, scan.header.frame_id = stamp, self.laser
-                        scan.angle_min, scan.angle_max = -math.pi, math.pi
-                        scan.angle_increment, scan.scan_time = 2*math.pi/(len(ranges)-1), 1/scan_hz
+                        scan.angle_min=self.world.config['sensor'].get('angle_min',-math.pi)
+                        scan.angle_max=self.world.config['sensor'].get('angle_max',math.pi)
+                        scan.angle_increment, scan.scan_time = (scan.angle_max-scan.angle_min)/(len(ranges)-1), 1/scan_hz
                         scan.range_min, scan.range_max = self.world.config['sensor']['range_min'], self.world.config['sensor']['range_max']
                         scan.ranges = ranges
                         self.scan_pub.publish(scan)
@@ -625,7 +622,9 @@ def run_ros():
                             self.diagnostic.get('planner_ms',''),self.diagnostic.get('control_speed',''),
                             self.diagnostic.get('control_direction',''),self.active,self.acknowledged,
                             *(self.goal if self.goal else ('','')),
-                            math.dist(self.state[:2],self.goal) if self.goal else ''])
+                            math.dist(self.state[:2],self.goal) if self.goal else '']+
+                            ([self.diagnostic.get('motion_phase',''),int(self.plant.dual.aligning),*self.plant.dual.steering]
+                             if self.plant.model=='dual_ackermann' else []))
                         self.log.flush()
                 rate.sleep()
 

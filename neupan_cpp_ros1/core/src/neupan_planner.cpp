@@ -17,14 +17,16 @@
 
 #include <stdexcept>
 #include <cmath>
+#include <limits>
 
 namespace neupan {
 
 namespace {
 
 Robot makeRobot(const NeuPANPlanner::Config& c) {
-  return Robot::rectangle(c.kinematics, c.receding, c.step_time, c.max_speed,
+  Robot r=Robot::rectangle(c.kinematics, c.receding, c.step_time, c.max_speed,
                               c.max_acce, c.length, c.width, c.wheelbase);
+  r.dual=c.dual;return r;
 }
 
 // cfg_ is the first member, so this runs before the robot and the blocks.
@@ -58,6 +60,26 @@ void NeuPANPlanner::validate(const Config& c) {
   if (c.ipath.turn_rate > 0.0 && (!c.ipath.arc_length_sampling || c.kinematics != Kinematics::Omni))
     fail("turn_rate requires omni and arc_length_sampling");
 
+  if (c.kinematics==Kinematics::DualAckermann) {
+    const auto& d=c.dual;
+    for (double v:{d.axle_distance,d.track_width,d.wheel_radius,d.steering_limit,
+                   d.rolling_steering_limit,d.steering_rate,d.wheel_speed_limit,
+                   d.heading_enter,d.heading_exit,d.lookahead,d.corner_angle,
+                   d.corner_stop_distance,d.corner_handover_distance,d.linear_jerk,d.angular_jerk,
+                   d.command_linear_jerk,d.command_angular_jerk,d.braking_acceleration})
+      if (!std::isfinite(v) || v<=0.) fail("invalid dual_ackermann dimension/limit");
+    if (!std::isfinite(d.reaction_time) || d.reaction_time<0. || d.braking_acceleration>c.max_acce(0))
+      fail("invalid dual_ackermann stopping envelope");
+    if (std::abs(c.wheelbase)>1e-12) fail("dual_ackermann uses centered footprint: robot.wheelbase must be 0; set dual_ackermann.axle_distance");
+    if (d.steering_limit>=std::acos(-1.)/2. || d.rolling_steering_limit>=d.steering_limit ||
+        d.steering_limit<std::atan2(d.axle_distance,d.track_width) ||
+        d.heading_exit>=d.heading_enter ||
+        d.heading_enter>=(d.continuous_turns ? std::acos(-1.) : std::acos(-1.)/2.) ||
+        d.corner_angle>std::acos(-1.) ||
+        d.corner_handover_distance<d.corner_stop_distance || d.corner_handover_distance>=d.lookahead)
+      fail("invalid dual_ackermann steering or heading hysteresis");
+  }
+
   if (a.d_min < 0.0)
     fail("d_min is negative (" + std::to_string(a.d_min) +
          "); a negative clearance lets the plan penetrate obstacles");
@@ -76,6 +98,16 @@ void NeuPANPlanner::validate(const Config& c) {
     fail("collision_threshold is " + std::to_string(c.collision_threshold) +
          "; stop would then require min_distance < 0, i.e. the footprint "
          "already overlapping, which is unrecoverable");
+  if (c.local_avoidance.enabled) {
+    const auto& l=c.local_avoidance;
+    if (c.kinematics!=Kinematics::DualAckermann || !c.dual.continuous_turns || !c.dual.curvature_reference)
+      fail("local_avoidance requires continuous dual_ackermann curvature guidance");
+    for (double v:{l.preview_distance,l.clearance_margin,l.maximum_offset,l.sample_spacing,l.replan_margin})
+      if (!std::isfinite(v) || v<=0.) fail("invalid local_avoidance parameter");
+    if (l.sample_spacing>.1 || l.sample_spacing<.01 || l.preview_distance<1. ||
+        l.preview_distance>8. || l.maximum_offset<.3 || l.maximum_offset>l.preview_distance || l.replan_margin>l.clearance_margin)
+      fail("invalid local_avoidance sampling/preview/margins");
+  }
 }
 
 NeuPANPlanner::NeuPANPlanner(const Config& config)
@@ -87,7 +119,8 @@ NeuPANPlanner::NeuPANPlanner(const Config& config)
       cur_vel_array_(Mat2X::Zero(2, config.receding)) {}
 
 NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
-                                      const std::string& checkpoint_override) {
+                                      const std::string& checkpoint_override,
+                                      double forward_speed_limit) {
   const YAML::Node y = YAML::LoadFile(yaml_path);
   Config c;
 
@@ -139,6 +172,31 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
     c.ipath.minimum_turn_speed = ip["minimum_turn_speed"].as<double>(0.035);
   }
 
+  if (const auto d=y["dual_ackermann"]) {
+    c.dual.continuous_turns=d["continuous_turns"].as<bool>(false);
+    c.dual.curvature_reference=d["curvature_reference"].as<bool>(false);
+    auto& l=c.dual;
+#define DUAL_VALUE(field) l.field=d[#field].as<double>(l.field)
+    DUAL_VALUE(axle_distance);DUAL_VALUE(track_width);DUAL_VALUE(wheel_radius);
+    DUAL_VALUE(steering_limit);DUAL_VALUE(rolling_steering_limit);DUAL_VALUE(steering_rate);
+    DUAL_VALUE(wheel_speed_limit);DUAL_VALUE(heading_enter);DUAL_VALUE(heading_exit);
+    DUAL_VALUE(lookahead);DUAL_VALUE(corner_angle);DUAL_VALUE(corner_stop_distance);
+    DUAL_VALUE(corner_handover_distance);
+    DUAL_VALUE(braking_acceleration);DUAL_VALUE(reaction_time);
+    DUAL_VALUE(linear_jerk);DUAL_VALUE(angular_jerk);
+    DUAL_VALUE(command_linear_jerk);DUAL_VALUE(command_angular_jerk);
+#undef DUAL_VALUE
+  }
+
+  if (const auto a = y["local_avoidance"]) {
+    c.local_avoidance.enabled=a["enabled"].as<bool>(false);
+    c.local_avoidance.preview_distance=a["preview_distance"].as<double>(5.);
+    c.local_avoidance.clearance_margin=a["clearance_margin"].as<double>(.16);
+    c.local_avoidance.replan_margin=a["replan_margin"].as<double>(.04);
+    c.local_avoidance.maximum_offset=a["maximum_offset"].as<double>(1.6);
+    c.local_avoidance.sample_spacing=a["sample_spacing"].as<double>(.05);
+  }
+
   if (const auto p = y["pan"]) {
     c.pan.iter_num = p["iter_num"].as<int>(c.pan.iter_num);
     c.pan.dune_max_num = p["dune_max_num"].as<int>(c.pan.dune_max_num);
@@ -172,6 +230,12 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
   if (c.dune_checkpoint.empty())
     throw std::runtime_error("neupan_cpp: dune_checkpoint (.bin) is required");
 
+  if (!std::isfinite(forward_speed_limit) || forward_speed_limit<0.)
+    throw std::runtime_error("invalid forward_speed_limit");
+  if (c.kinematics==Kinematics::DualAckermann && forward_speed_limit>0.) {
+    c.max_speed(0)=std::min(c.max_speed(0),forward_speed_limit);
+    c.ref_speed=std::min(c.ref_speed,c.max_speed(0));
+  }
   return NeuPANPlanner(c);
 }
 
@@ -186,13 +250,71 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
     return action;
   }
 
-  const InitialPath::NomRef nom =
+  InitialPath::NomRef nom = isDualAckermann() ? dualReference(state) :
       ipath_.generateNomRefState(state, cur_vel_array_, ref_speed_);
+
+  bool local_blocked=false;
+  LocalDetour repair;
+  const bool stale_detour_heading=local_avoidance_active_ &&
+      (dual_phase_==DualPhase::BrakeToTurn || dual_phase_==DualPhase::AwaitCoverage);
+  if (isDualAckermann() && cfg_.local_avoidance.enabled &&
+      (dual_phase_==DualPhase::Drive || stale_detour_heading)) {
+    local_retry_elapsed_+=command_dt_>0. ? command_dt_ : cfg_.step_time;
+    const bool retry=!local_waiting_ || local_retry_elapsed_>=.5-1e-8;
+    repair=proposeLocalDetour(state,dual_route_,dual_segment_,points,
+        cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
+        cfg_.local_avoidance,local_avoidance_side_,false);
+    // Keep the original path immutable. Once a detour has served its purpose,
+    // reconnect to it instead of recursively repairing an obsolete detour.
+    if (local_avoidance_active_ && local_retry_elapsed_>=.5-1e-8) {
+      const auto rejoin=reconnectLocalRoute(state,original_dual_route_,original_dual_segment_,points,
+          cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
+          cfg_.local_avoidance,robot_.dual.corner_angle,!repair.blocked);
+      original_dual_segment_=rejoin.original_segment;
+      if (rejoin.changed) {
+        // A still-usable detour is released after two clear checks 0.5 s
+        // apart. Once rejoined it is no longer "active", preventing repeated
+        // rejoining of equally good references. A blocked detour retries now.
+        ++local_original_clear_samples_;
+        if (repair.blocked || local_original_clear_samples_>=2) repair=rejoin;
+      } else local_original_clear_samples_=0;
+      local_retry_elapsed_=0.;
+    }
+    if (!repair.changed && repair.blocked && retry) {
+      repair=proposeLocalDetour(state,dual_route_,dual_segment_,points,
+          cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
+          cfg_.local_avoidance,local_avoidance_side_,true);
+      last_local_search_=repair;local_retry_elapsed_=0.;
+    } else if (repair.blocked && !retry) {
+      const double heading=repair.heading_error;
+      repair=last_local_search_;repair.changed=false;repair.blocked=true;
+      repair.heading_error=heading;repair.search_attempts=0;repair.expanded=0;
+      repair.bounds_rejected=0;repair.strategy="retry_deferred";
+    }
+    if (repair.changed) {
+      dual_route_=repair.route;dual_segment_=0;local_avoidance_side_=repair.side;
+      local_avoidance_active_=repair.strategy!="original_quintic" && repair.strategy!="original_hybrid";
+      ++local_avoidance_replans_;pan_.reset();local_retry_elapsed_=0.;
+      local_original_clear_samples_=0;
+      // An obsolete detour can point behind the vehicle and latch the turn
+      // gate before repair is considered. A checked rolling connector from
+      // the actual heading supersedes that obsolete request, not an actual
+      // spin already in progress. No rotation-coverage permission is granted.
+      dual_phase_=DualPhase::Drive;dual_corner_pending_=false;
+      nom=dualReference(state);
+    } else if (repair.blocked) {
+      local_blocked=true;
+      for (int t=0;t<nom.ref_s.cols();++t) nom.ref_s.col(t)=state;
+      nom.ref_us.setZero();
+    }
+    local_waiting_=local_blocked;
+  }
 
   const PAN::Output out =
       pan_.forward(nom.nom_s, nom.nom_u, nom.ref_s, nom.ref_us, points,
           cfg_.enforce_command_acceleration ? &last_command_ : nullptr,
-          command_dt_ > 0 ? command_dt_ : cfg_.step_time);
+          command_dt_ > 0 ? command_dt_ : cfg_.step_time,
+          isDualAckermann() ? (measured_motion_mode_ ? &issued_acceleration_ : &applied_acceleration_) : nullptr);
 
   cur_vel_array_ = out.opt_u;
 
@@ -204,12 +326,27 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
   info.ref_s = nom.ref_s;
   info.dune_points = out.dune_points;
   info.nrmp_points = out.nrmp_points;
+  if (isDualAckermann()) {
+    info.motion_phase=dualPhaseName();info.heading_error=dual_heading_error_;
+    info.rotation_clearance_known=rotation_clearance_known_;
+    info.jerk_boundary_recovery=pan_.nrmp().jerkBoundaryRecovery();
+    info.local_avoidance_active=local_avoidance_active_;
+    info.local_avoidance_blocked=local_blocked;
+    info.local_avoidance_replans=local_avoidance_replans_;
+    info.local_avoidance_reason=repair.reason;info.local_avoidance_strategy=repair.strategy;
+    info.local_search_attempts=repair.search_attempts;info.local_search_expanded=repair.expanded;
+    info.local_search_bounds_rejected=repair.bounds_rejected;
+    info.local_route_heading_error=repair.heading_error;
+    if (local_blocked) info.motion_phase="local_avoidance_waiting";
+    if (local_blocked) info.braking=true;
+  }
 
   if (out.min_distance < cfg_.collision_threshold) {
     info.raw_action = robot_.controlToAction(out.opt_u.col(0));
     info.stop = true;
     // Collision stop is an explicitly reported emergency, not a normal ramp.
-    last_command_ = robot_.stoppingControl(last_command_);
+    if (isDualAckermann() && measured_motion_mode_) resetCommandHistory();
+    else last_command_=robot_.stoppingControl(last_command_);
     return Vec2::Zero();
   }
 
@@ -219,17 +356,69 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
   }
 
   // it only bounds a command that a degraded solve might otherwise let slip through to the robot.
-  return emitCommand(out.opt_u.col(0), info);
+  if (isDualAckermann() && dual_phase_==DualPhase::AwaitCoverage) {
+    info.braking=true;
+    return emitCommand(Vec2::Zero(),info);
+  }
+  if (isDualAckermann() && (dual_phase_==DualPhase::BrakeToTurn || dual_phase_==DualPhase::BrakeToDrive))
+    info.braking=true; // keep the feasible jerk/steering-aware QP brake, not a separate component-wise ramp
+  Vec2 requested=out.opt_u.col(0);
+  if (isDualAckermann() && dual_phase_==DualPhase::Spin) {
+    // Anticipate finite steering/acceleration settling instead of rotating at
+    // maximum rate until crossing the heading handover threshold.
+    const double cap=std::min(robot_.max_speed(1),1.2*std::abs(dual_heading_error_));
+    requested(1)=std::clamp(requested(1),-cap,cap);
+  }
+  return emitCommand(requested, info);
 }
 
 Vec2 NeuPANPlanner::emitCommand(const Vec2& requested, Info& info) {
   info.raw_action = robot_.controlToAction(requested);
+  const Vec2 previous=last_command_;
   last_command_ = cfg_.enforce_command_acceleration
       ? limitCommand(requested, last_command_, robot_.max_speed,
                      (robot_.acce_bound / robot_.dt).eval(), command_dt_ > 0 ? command_dt_ : cfg_.step_time)
       : requested.cwiseMax(-robot_.max_speed).cwiseMin(robot_.max_speed);
+  if (isDualAckermann()) {
+    if (dual_phase_==DualPhase::BrakeToTurn && requested.norm()<1e-10 && previous(0)>1e-6) {
+      // Solver fallback: keep the rolling ICR while braking. Independently
+      // reducing v and w can demand an unreachable intermediate wheel angle.
+      double fraction=1.;const double dt=command_dt_>0 ? command_dt_ : cfg_.step_time;
+      for (int i=0;i<2;++i) if (std::abs(previous(i))>1e-10)
+        fraction=std::min(fraction,cfg_.max_acce(i)*dt/std::abs(previous(i)));
+      last_command_=previous*std::max(0.,1.-fraction);
+    }
+    last_command_(0)=std::max(0.,last_command_(0));
+    if (dual_phase_==DualPhase::Drive) {
+      const double w=robot_.dual.rollingCurvature()*last_command_(0);
+      last_command_(1)=std::clamp(last_command_(1),-w,w);
+    }
+    const double wheel_bound=last_command_(0)+robot_.dual.wheelOrbitRadius()*std::abs(last_command_(1));
+    if (wheel_bound>robot_.dual.wheel_speed_limit) last_command_*=robot_.dual.wheel_speed_limit/wheel_bound;
+  }
   normalizeDirection();
+  if (isDualAckermann() && measured_motion_mode_) {
+    const double dt=command_dt_>0. ? command_dt_ : cfg_.step_time;
+    issued_acceleration_=((last_command_-previous)/dt)
+        .cwiseMax(-cfg_.max_acce).cwiseMin(cfg_.max_acce);
+  }
   return robot_.controlToAction(last_command_);
+}
+
+void NeuPANPlanner::setMeasuredMotion(const Vec2& motion) {
+  if (!isDualAckermann() || !motion.allFinite())
+    throw std::invalid_argument("invalid measured dual Ackermann motion");
+  measured_motion_mode_=true;
+  measured_motion_=motion;
+}
+
+void NeuPANPlanner::resetCommandHistory() {
+  last_command_.setZero();
+  issued_acceleration_.setZero();
+  applied_acceleration_.setZero();
+  previous_applied_.setZero();
+  cur_vel_array_.setZero();
+  pan_.reset();
 }
 
 void NeuPANPlanner::normalizeDirection() {
@@ -244,11 +433,24 @@ void NeuPANPlanner::normalizeDirection() {
   pan_.reset();
 }
 
-void NeuPANPlanner::setAppliedCommand(const Vec2& command) {
+void NeuPANPlanner::setAppliedCommand(const Vec2& command, double feedback_interval) {
+  if (isDualAckermann() && measured_motion_mode_) {
+    setMeasuredMotion(command);
+    return;
+  }
   if (!command.allFinite() ||
       (isOmni() ? command.norm() > robot_.max_speed(0) + 1e-6 :
        (command.cwiseAbs().array() > robot_.max_speed.array() + 1e-6).any()))
     throw std::invalid_argument("invalid applied command feedback");
+  if (isDualAckermann()) {
+    const double dt=feedback_interval>0. ? feedback_interval : (command_dt_>0. ? command_dt_ : cfg_.step_time);
+    applied_acceleration_=(command-previous_applied_)/dt;
+    // A stopped actuator cannot accelerate through the forbidden reverse side.
+    if (std::abs(command(0))<1e-6) applied_acceleration_(0)=0.;
+    if (std::abs(command(1))<1e-6) applied_acceleration_(1)=0.;
+    applied_acceleration_=applied_acceleration_.cwiseMax(-cfg_.max_acce).cwiseMin(cfg_.max_acce);
+    previous_applied_=command;
+  }
   last_command_ = robot_.actionToControl(command, last_command_);
   normalizeDirection();
 }
@@ -263,7 +465,255 @@ void NeuPANPlanner::reset(bool reset_command) {
   ipath_.reset();
   pan_.reset();
   cur_vel_array_.setZero();
-  if (reset_command) last_command_.setZero();
+  if (reset_command) resetCommandHistory();
+  clearDualPath();
+}
+
+const char* NeuPANPlanner::dualPhaseName() const {
+  switch(dual_phase_) {
+    case DualPhase::Drive:return "forward_tracking";
+    case DualPhase::BrakeToTurn:return "brake_before_turn";
+    case DualPhase::Spin:return "center_spin";
+    case DualPhase::BrakeToDrive:return "brake_after_turn";
+    case DualPhase::AwaitCoverage:return "await_rotation_clearance";
+  }
+  return "unknown";
+}
+
+InitialPath::NomRef NeuPANPlanner::dualReference(const Vec3& state) {
+  const auto& d=robot_.dual;
+  if (dual_route_.empty()) {
+    for (const auto& p:ipath_.initialPath()) {
+      const Vec2 q=p.head<2>();
+      if (!dual_route_.empty() && (q-dual_route_.back()).norm()<1e-8) continue;
+      while (dual_route_.size()>=2) {
+        const Vec2 a=dual_route_.back()-dual_route_[dual_route_.size()-2],b=q-dual_route_.back();
+        if (std::abs(a.x()*b.y()-a.y()*b.x())>1e-7*a.norm()*b.norm() || a.dot(b)<=0.) break;
+        dual_route_.pop_back();
+      }
+      dual_route_.push_back(q);
+    }
+    if (dual_route_.size()<2) throw std::runtime_error("dual_ackermann path needs distinct points");
+    original_dual_route_=dual_route_;
+  }
+  const size_t last=dual_route_.size()-2;
+  const Vec2 xy=state.head<2>();
+  const auto angle=[&](size_t i) {const Vec2 v=dual_route_[i+1]-dual_route_[i];return std::atan2(v.y(),v.x());};
+  const auto sharp=[&](size_t i) {
+    if (i>=last) return false;
+    const double turn=std::abs(wrapToPi(angle(i+1)-angle(i)));
+    return d.continuous_turns ? turn>d.corner_angle+1e-9 : turn>=d.corner_angle;
+  };
+  // Do not silently skip an unsmoothed corner by jumping the nearest-point index.
+  while (dual_phase_==DualPhase::Drive && dual_segment_<last && !sharp(dual_segment_)) {
+    const Vec2 a=dual_route_[dual_segment_],b=dual_route_[dual_segment_+1],v=b-a;
+    const double fraction=(xy-a).dot(v)/v.squaredNorm();
+    if (fraction<.999 && (xy-b).norm()>d.corner_stop_distance) break;
+    ++dual_segment_;
+  }
+  if (d.continuous_turns && dual_phase_==DualPhase::Drive) {
+    // A finite-radius vehicle cuts a polyline corner. Requiring it to touch
+    // the old vertex (or cross that segment's end plane) can pin the MPC's
+    // reference behind the vehicle forever. Project onto the next nearby
+    // segments, while preserving progress and never skipping a U-turn vertex.
+    double best=std::numeric_limits<double>::infinity(),ahead=0.;
+    size_t chosen=dual_segment_;
+    for (size_t i=dual_segment_;i<=last;++i) {
+      const Vec2 a=dual_route_[i],v=dual_route_[i+1]-a;
+      const double f=std::clamp((xy-a).dot(v)/v.squaredNorm(),0.,1.);
+      const double gap=(xy-a-f*v).squaredNorm();
+      if (gap<best-1e-10) {best=gap;chosen=i;}
+      ahead+=(i==dual_segment_ ? (1.-f) : 1.)*v.norm();
+      if (sharp(i) || ahead>2.*d.lookahead) break;
+    }
+    dual_segment_=chosen;
+    if (dual_segment_<last && !sharp(dual_segment_)) {
+      const Vec2 a=dual_route_[dual_segment_],b=dual_route_[dual_segment_+1];
+      const Vec2 incoming=b-a,outgoing=dual_route_[dual_segment_+2]-b;
+      const double turn=wrapToPi(angle(dual_segment_+1)-angle(dual_segment_));
+      const double remaining=(b-xy).dot(incoming.normalized());
+      const double next_progress=(xy-b).dot(outgoing.normalized());
+      const double turned=wrapToPi(state(2)-angle(dual_segment_));
+      // During a rolling right angle the rear axle need not visit the
+      // mathematical vertex. Once the body has entered the outgoing half
+      // plane and begun that turn, keep the position reference ahead of it.
+      // Otherwise a short horizon can end behind a diagonal moving body and
+      // the rolling-constrained QP's optimum is a permanent zero command.
+      if (std::abs(turn)>.2617993878 && remaining<d.lookahead && remaining>0. &&
+          next_progress>1e-4 && turned*turn>0. && std::abs(turned)>.15*std::abs(turn))
+        ++dual_segment_;
+    }
+  }
+  const Vec2 a=dual_route_[dual_segment_],b=dual_route_[dual_segment_+1],line=b-a;
+  const double fraction=std::clamp((xy-a).dot(line)/line.squaredNorm(),0.,1.);
+  const Vec2 projection=a+fraction*line;
+  // Arc-length lookahead must walk ALL intermediate samples, not just the next
+  // segment: dense rounded paths otherwise collapse the lookahead to millimeters
+  // and turn tiny lateral error into repeated spurious 180-degree targets.
+  Vec2 target=projection;size_t look_segment=dual_segment_;double look=d.lookahead;
+  while (look>0.) {
+    const Vec2 delta=dual_route_[look_segment+1]-target;
+    if (delta.norm()>look) {target+=look*delta.normalized();break;}
+    look-=delta.norm();target=dual_route_[look_segment+1];
+    if (look_segment==last || sharp(look_segment)) break;
+    ++look_segment;
+  }
+  double desired=(target-xy).norm()>1e-7 ? std::atan2(target.y()-xy.y(),target.x()-xy.x()) : angle(dual_segment_);
+  const double corner_distance=(xy-b).norm();
+  // In a narrow approach the avoidance cost can stop progress a few cm before
+  // the exact vertex. Permit a low-speed handover only when the WHOLE rotation
+  // sweep is already certified clear; never skip into an unseen rear region.
+  const Vec2& executed=measured_motion_mode_ ? measured_motion_ : last_command_;
+  const bool early_handover=rotation_clearance_known_ && std::abs(executed(0))<.02 &&
+      corner_distance<d.corner_handover_distance;
+  const bool at_corner=sharp(dual_segment_) && (corner_distance<d.corner_stop_distance+.01 || early_handover);
+  if (dual_phase_==DualPhase::Drive && (at_corner ||
+      std::abs(wrapToPi(desired-state(2)))>d.heading_enter+(d.continuous_turns ? 1e-9 : 0.))) {
+    dual_corner_pending_=at_corner;
+    double facing=desired;
+    if (at_corner) {
+      const Vec2 next=dual_route_[dual_segment_+2]-b;
+      const Vec2 aim=b+std::min(d.lookahead,next.norm())*next.normalized();
+      facing=std::atan2(aim.y()-xy.y(),aim.x()-xy.x());
+    }
+    dual_target_yaw_=state(2)+wrapToPi(facing-state(2));
+    dual_phase_=DualPhase::BrakeToTurn;
+  }
+  const bool stopped=std::abs(last_command_(0))<.003 && std::abs(last_command_(1))<.008 &&
+      std::abs(executed(0))<.003 && std::abs(executed(1))<.008;
+  if (dual_phase_==DualPhase::BrakeToTurn && stopped && dual_corner_pending_) {
+    // An executed stop can differ from the point where braking started. Face
+    // the next lookahead from the ACTUAL stopped pose, not the stale entry
+    // pose; otherwise a delayed chassis turns toward the wrong side of a corner.
+    const Vec2 next=dual_route_[dual_segment_+2]-b;
+    const Vec2 aim=b+std::min(d.lookahead,next.norm())*next.normalized();
+    dual_target_yaw_=state(2)+wrapToPi(std::atan2(aim.y()-xy.y(),aim.x()-xy.x())-state(2));
+  }
+  const double error=wrapToPi(dual_target_yaw_-state(2));
+  if (dual_phase_==DualPhase::BrakeToTurn && stopped)
+    dual_phase_=rotation_clearance_known_ ? DualPhase::Spin : DualPhase::AwaitCoverage;
+  if (dual_phase_==DualPhase::AwaitCoverage && rotation_clearance_known_ && stopped) dual_phase_=DualPhase::Spin;
+  if (dual_phase_==DualPhase::Spin && !rotation_clearance_known_) dual_phase_=DualPhase::BrakeToTurn;
+  if (dual_phase_==DualPhase::Spin && std::abs(error)<d.heading_exit) dual_phase_=DualPhase::BrakeToDrive;
+  if (dual_phase_==DualPhase::BrakeToDrive && stopped) {
+    if (std::abs(error)>d.heading_enter) dual_phase_=DualPhase::BrakeToTurn;
+    else {
+      if (dual_corner_pending_) ++dual_segment_;
+      dual_corner_pending_=false;dual_phase_=DualPhase::Drive;cur_vel_array_.setZero();pan_.reset();
+      desired=dual_target_yaw_;
+    }
+  }
+  dual_heading_error_=dual_phase_==DualPhase::Drive ? wrapToPi(desired-state(2)) : error;
+  pan_.nrmp().setDualSpin(dual_phase_==DualPhase::Spin || dual_phase_==DualPhase::BrakeToDrive ||
+      (dual_phase_==DualPhase::BrakeToTurn && std::abs(last_command_(0))<1e-6));
+  InitialPath::NomRef out;
+  out.nom_s.resize(3,robot_.T+1);out.ref_s.resize(3,robot_.T+1);
+  out.nom_u=cur_vel_array_;out.ref_us=Vec::Zero(robot_.T);out.nom_s.col(0)=state;
+  Vec3 predicted=state;
+  for (int t=0;t<robot_.T;++t) {
+    if (dual_phase_==DualPhase::Spin) out.nom_u(0,t)=0.;
+    predicted=robot_.predict(predicted,out.nom_u.col(t));out.nom_s.col(t+1)=predicted;
+  }
+  if (dual_phase_!=DualPhase::Drive) {
+    for (int t=0;t<=robot_.T;++t) {
+      out.ref_s.col(t)=state;
+      if (dual_phase_==DualPhase::Spin) out.ref_s(2,t)=state(2)+error;
+    }
+    return out;
+  }
+  // Recompute after a corner handover, then follow arc distance without crossing
+  // a sharp vertex until the explicit brake/spin transition has completed.
+  size_t segment=dual_segment_;
+  const Vec2 start=dual_route_[segment],delta=dual_route_[segment+1]-start;
+  Vec2 reference=start+std::clamp((xy-start).dot(delta)/delta.squaredNorm(),0.,1.)*delta;
+  double speed=ref_speed_;
+  const double stop_distance=(xy-dual_route_[segment+1]).norm();
+  if (sharp(segment)) {
+    // Include acceleration slew and one control period in the braking envelope;
+    // an acceleration-only sqrt(2*a*distance) reacts too late with jerk limits.
+    const double accel=std::min(robot_.acce_bound(0)/robot_.dt,d.braking_acceleration);
+    const double delay=accel/d.command_linear_jerk+robot_.dt+d.reaction_time;
+    const double available=std::max(0.,stop_distance-d.corner_stop_distance-.01);
+    const double feasible=accel*(std::sqrt(delay*delay+2.*available/accel)-delay);
+    speed=std::min(speed,std::max(.015,feasible));
+  }
+  if (segment==last) speed=std::min(speed,std::max(.015,.9*stop_distance));
+  speed*=std::max(.25,std::cos(dual_heading_error_));
+  if (d.continuous_turns && d.curvature_reference) {
+    // Construct a *forward-feasible* horizon instead of repeatedly aiming the
+    // optimizer at the orthogonal projection behind a turning chassis. The
+    // geometric guidance uses a rolling curvature, with wheel-angle slew and
+    // a conservative goal braking envelope. DUNE/NRMP still optimize and emit
+    // the final command, including collision, acceleration and jerk limits.
+    Vec3 guided=state;out.ref_s.col(0)=state;
+    const double half_axle=d.axle_distance/2.,half_track=d.track_width/2.;
+    double curvature=last_command_(0)>.003 ? last_command_(1)/last_command_(0) : 0.;
+    curvature=std::clamp(curvature,-d.rollingCurvature(),d.rollingCurvature());
+    double steer=std::copysign(std::atan2(std::abs(curvature)*half_axle,
+                                        1.-std::abs(curvature)*half_track),curvature);
+    double guided_v=last_command_(0),guided_accel=
+        measured_motion_mode_ ? issued_acceleration_(0) : applied_acceleration_(0);
+    for (int t=0;t<robot_.T;++t) {
+      size_t index=dual_segment_;double best=std::numeric_limits<double>::infinity();
+      Vec2 on_path=projection;double walk=0.;
+      for (size_t i=dual_segment_;i<=last;++i) {
+        const Vec2 a=dual_route_[i],v=dual_route_[i+1]-a;
+        const double f=std::clamp((guided.head<2>()-a).dot(v)/v.squaredNorm(),0.,1.);
+        const Vec2 q=a+f*v;const double gap=(guided.head<2>()-q).squaredNorm();
+        if (gap<best) {best=gap;on_path=q;index=i;}
+        walk+=(i==dual_segment_ ? (1.-f) : 1.)*v.norm();
+        if (sharp(i) || walk>2.*d.lookahead) break;
+      }
+      Vec2 carrot=on_path;double left=d.lookahead;
+      while (left>0.) {
+        const Vec2 delta=dual_route_[index+1]-carrot;
+        if (delta.norm()>left) {carrot+=left*delta.normalized();break;}
+        left-=delta.norm();carrot=dual_route_[index+1];
+        if (index==last || sharp(index)) break;
+        ++index;
+      }
+      const Vec2 relative=worldToBody(carrot-guided.head<2>(),guided(2));
+      double wanted=2.*relative.y()/std::max(1e-6,relative.squaredNorm());
+      wanted=std::clamp(wanted,-d.rollingCurvature(),d.rollingCurvature());
+      const double desired_steer=std::copysign(std::atan2(std::abs(wanted)*half_axle,
+                                      1.-std::abs(wanted)*half_track),wanted);
+      steer+=std::clamp(desired_steer-steer,-d.steering_rate*robot_.dt,d.steering_rate*robot_.dt);
+      const double tangent=std::tan(std::abs(steer));
+      curvature=std::copysign(tangent/(half_axle+half_track*tangent),steer);
+      const double goal_distance=(guided.head<2>()-dual_route_.back()).norm();
+      double forward=std::min(speed,.8*goal_distance);
+      forward=std::min(forward,std::sqrt(2.*d.braking_acceleration*
+                                std::max(0.,goal_distance-cfg_.ipath.arrive_threshold*.5)));
+      if (std::abs(curvature)>1e-9) forward=std::min(forward,robot_.max_speed(1)/std::abs(curvature));
+      forward=std::min(forward,d.wheel_speed_limit/(1.+d.wheelOrbitRadius()*std::abs(curvature)));
+      const double amax=robot_.acce_bound(0)/robot_.dt;
+      const double target_accel=std::clamp((forward-guided_v)/robot_.dt,-amax,amax);
+      guided_accel+=std::clamp(target_accel-guided_accel,
+          -d.command_linear_jerk*robot_.dt,d.command_linear_jerk*robot_.dt);
+      guided_v=std::clamp(guided_v+guided_accel*robot_.dt,0.,robot_.max_speed(0));
+      forward=std::min(guided_v,d.wheel_speed_limit/(1.+d.wheelOrbitRadius()*std::abs(curvature)));
+      out.ref_us(t)=forward;
+      guided=robot_.predict(guided,Vec2(forward,forward*curvature));
+      out.ref_s.col(t+1)=guided;
+    }
+    return out;
+  }
+  for (int t=0;t<=robot_.T;++t) {
+    if (t>0) {
+      double distance=speed*robot_.dt;
+      while (distance>0.) {
+        const Vec2 end=dual_route_[segment+1],v=end-reference;
+        if (v.norm()>distance) {reference+=distance*v.normalized();break;}
+        distance-=v.norm();reference=end;
+        if (segment==last || sharp(segment)) break;
+        ++segment;
+      }
+    }
+    out.ref_s.col(t).head<2>()=reference;
+    out.ref_s(2,t)=state(2)+wrapToPi(desired-state(2));
+    if (t<robot_.T) out.ref_us(t)=speed;
+  }
+  return out;
 }
 
 }  // namespace neupan

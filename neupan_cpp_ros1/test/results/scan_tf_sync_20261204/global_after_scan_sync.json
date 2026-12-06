@@ -1,0 +1,26 @@
+{
+  "hardware_started": false,
+  "synthetic_sensor": true,
+  "passed": true,
+  "arrived": true,
+  "travel_seconds": 44.96121114500011,
+  "collision_count": 0,
+  "min_true_clearance": 0.6841356003561658,
+  "final_pose": [
+    2.4668115505810544,
+    0.031140689085842613,
+    -0.7544681706122917
+  ],
+  "goal_error": 0.045510610758097154,
+  "map_save": {
+    "success": true,
+    "path": "/home/xiapilang/work/neupan_ipc_diagnosis_20261204/global_after_scan_sync/saved_map/map_20261204_205934_082390.yaml"
+  },
+  "invalid_goal_stops": true,
+  "map_loss_stops": true,
+  "path_loss_stops": true,
+  "direct_goal_bypass_disabled": true,
+  "physical_command_topics": [],
+  "solver_failed_cycles": 0,
+  "planner_average_ms": 22.00707206779661
+}

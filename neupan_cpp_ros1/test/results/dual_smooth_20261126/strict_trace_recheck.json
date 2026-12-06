@@ -1,0 +1,89 @@
+{
+  "method": "Re-evaluate preserved traces against the original 0.10 m tracking budget; no controller or recorded sample changed.",
+  "core_cases": 32,
+  "ros": [
+    {
+      "run": "ros_final_goal_006",
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "max_path_error": 0.05712873223104832,
+        "max_unplanned_low_speed_seconds": 0.3799816609998743,
+        "spin_maneuvers": 0,
+        "yaw_total_variation": 2.3520637792037746,
+        "path_error_budget_m": 0.1,
+        "max_low_speed_including_turn_seconds": 1.1000593429998844,
+        "rolling_heading_error_p95_deg": 15.44805535905377,
+        "phase_seconds": {
+          "": 0.019981286999609438,
+          "forward_tracking": 26.480091522000293,
+          "tracking": 1.3599868370001786
+        },
+        "hard_90_overshoot_m": null
+      }
+    },
+    {
+      "run": "ros_final_goal_007",
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "max_path_error": 0.04067556251360681,
+        "max_unplanned_low_speed_seconds": 0.3799848030012072,
+        "spin_maneuvers": 1,
+        "yaw_total_variation": 5.653994897593732,
+        "path_error_budget_m": 0.1,
+        "max_low_speed_including_turn_seconds": 12.139951565000956,
+        "rolling_heading_error_p95_deg": 8.723904800678628,
+        "phase_seconds": {
+          "": 0.019958416000008583,
+          "center_spin": 9.000106749999759,
+          "brake_after_turn": 1.5000002590004442,
+          "forward_tracking": 41.879895669999314,
+          "tracking": 1.3199937019999197
+        },
+        "hard_90_overshoot_m": null
+      }
+    },
+    {
+      "run": "ros_final_corridor",
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "max_path_error": 0.0640192823099532,
+        "max_unplanned_low_speed_seconds": 0.3801229760010756,
+        "spin_maneuvers": 0,
+        "yaw_total_variation": 5.581752277661631,
+        "path_error_budget_m": 0.1,
+        "max_low_speed_including_turn_seconds": 1.1001084390009055,
+        "rolling_heading_error_p95_deg": 11.765921417866757,
+        "phase_seconds": {
+          "": 0.020061709999936284,
+          "forward_tracking": 69.47999386000083,
+          "tracking": 1.5599447780004994
+        },
+        "hard_90_overshoot_m": null
+      }
+    },
+    {
+      "run": "ros_release_double90",
+      "passed": true,
+      "quality": {
+        "passed": true,
+        "max_path_error": 0.08789018136075888,
+        "max_unplanned_low_speed_seconds": 0.38013650699940627,
+        "spin_maneuvers": 0,
+        "yaw_total_variation": 3.6949982871106917,
+        "path_error_budget_m": 0.1,
+        "max_low_speed_including_turn_seconds": 0.40013747199918726,
+        "rolling_heading_error_p95_deg": 35.61077937294777,
+        "phase_seconds": {
+          "": 0.02000096499978099,
+          "forward_tracking": 44.2799735769986,
+          "tracking": 1.4999845430011192
+        },
+        "hard_90_overshoot_m": null
+      }
+    }
+  ],
+  "validator_sha256": "06e560139ff4a5e57464514557b2fe98c77bd662e7f22cf70fc17fdff390adb5"
+}

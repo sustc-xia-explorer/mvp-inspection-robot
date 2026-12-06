@@ -1,0 +1,23 @@
+{
+  "ipc_before": {
+    "tf_sha256": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+    "pcd": {
+      "size": 586808127,
+      "mtime_ns": 1795253707122482450,
+      "inode": 20061992
+    }
+  },
+  "ipc_after": {
+    "tf_sha256": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+    "pcd": {
+      "size": 586808127,
+      "mtime_ns": 1795253707122482450,
+      "inode": 20061992
+    }
+  },
+  "local_tf_sha256": "ee712e1900c185e77beace10f9e777b15e7e42f398d904e086d3e878e6aab025",
+  "local_tf_unchanged": true,
+  "ipc_tf_unchanged": true,
+  "ipc_original_pcd_unchanged": true,
+  "note": "Local historical TF and IPC current TF intentionally differ; this update changes neither. Do not overwrite IPC TF with local historical values."
+}

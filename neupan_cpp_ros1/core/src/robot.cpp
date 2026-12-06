@@ -111,6 +111,7 @@ void Robot::linearize(const Vec3& nom_s_t, const Vec2& nom_u_t, Mat33& A,
 
   switch (kinematics) {
     case Kinematics::Diff:
+    case Kinematics::DualAckermann:
       A << 1, 0, -v * dt * std::sin(phi),  //
           0, 1, v * dt * std::cos(phi),    //
           0, 0, 1;
@@ -133,13 +134,15 @@ void Robot::linearize(const Vec3& nom_s_t, const Vec2& nom_u_t, Mat33& A,
 }
 
 const char* kinematicsName(Kinematics model) {
+  if (model==Kinematics::DualAckermann) return "dual_ackermann";
   return model == Kinematics::Omni ? "omni" : "diff";
 }
 
 Kinematics parseKinematics(const std::string& model) {
   if (model == "diff") return Kinematics::Diff;
   if (model == "omni") return Kinematics::Omni;
-  throw std::invalid_argument("robot.kinematics must be 'diff' or 'omni': " + model);
+  if (model == "dual_ackermann") return Kinematics::DualAckermann;
+  throw std::invalid_argument("robot.kinematics must be diff, omni or dual_ackermann: " + model);
 }
 
 Vec2 worldToBody(const Vec2& v, double yaw) {
@@ -157,12 +160,12 @@ Vec3 Robot::predict(const Vec3& state, const Vec2& u) const {
   const double direction = kinematics == Kinematics::Omni ? u(1) : state(2);
   next(0) += dt * u(0) * std::cos(direction);
   next(1) += dt * u(0) * std::sin(direction);
-  if (kinematics == Kinematics::Diff) next(2) += dt * u(1);
+  if (kinematics != Kinematics::Omni) next(2) += dt * u(1);
   return next;
 }
 
 Vec2 Robot::controlToAction(const Vec2& u) const {
-  if (kinematics == Kinematics::Diff) return u;
+  if (kinematics != Kinematics::Omni) return u;
   return Vec2(u(0)*std::cos(u(1)), u(0)*std::sin(u(1)));
 }
 
@@ -172,7 +175,7 @@ Vec2 Robot::stoppingControl(const Vec2& previous) const {
 
 Vec2 Robot::actionToControl(const Vec2& action, const Vec2& reference) const {
   if (!action.allFinite()) throw std::invalid_argument("non-finite action");
-  if (kinematics == Kinematics::Diff) return action;
+  if (kinematics != Kinematics::Omni) return action;
   const double speed = action.norm();
   if (speed < 1e-10) return stoppingControl(reference);
   const double pi = std::acos(-1.0), direction = std::atan2(action.y(), action.x());
@@ -196,6 +199,23 @@ Vec2 Robot::actionToControl(const Vec2& action, const Vec2& reference) const {
     throw std::invalid_argument("applied direction outside configured omni angle range");
   best(1) = std::clamp(best(1), -max_speed(1), max_speed(1));
   return best;
+}
+
+std::array<WheelCommand,4> dualAckermannWheels(const Vec2& u,
+                                             const DualAckermannLimits& l) {
+  if (!u.allFinite()) throw std::invalid_argument("non-finite four-wheel control");
+  std::array<WheelCommand,4> result;
+  const double pi=std::acos(-1.);
+  for (int i=0;i<4;++i) {
+    const double x=(i<2 ? 1. : -1.)*l.axle_distance/2.;
+    const double y=(i%2==0 ? 1. : -1.)*l.track_width/2.;
+    const double vx=u(0)-u(1)*y,vy=u(1)*x;
+    double speed=std::hypot(vx,vy),angle=speed>1e-12 ? std::atan2(vy,vx) : 0.;
+    if (angle>pi/2.) {angle-=pi;speed=-speed;}
+    if (angle<-pi/2.) {angle+=pi;speed=-speed;}
+    result[i]={angle,speed};
+  }
+  return result;
 }
 
 }  // namespace neupan

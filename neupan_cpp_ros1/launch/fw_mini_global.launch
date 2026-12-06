@@ -1,0 +1,54 @@
+<launch>
+  <!-- Sensor/global navigation only. Does not launch a CAN driver or bridge. -->
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann_navigation.yaml" />
+  <arg name="mapping_config" default="$(find neupan_cpp_ros1)/config/fw_mini_global_map.yaml" />
+  <arg name="global_config" default="$(find neupan_cpp_ros1)/config/fw_mini_global_planner.yaml" />
+  <arg name="start_mapper" default="true" />
+  <!-- Empty: map the current LIO session. YAML: load a paired 2D/3D map. -->
+  <arg name="map_file" default="" />
+  <arg name="map_frame" default="map" />
+  <arg name="base_frame" default="base_link" />
+  <arg name="sensor_frame" default="body" />
+  <arg name="cloud_topic" default="/cloud_registered" />
+  <arg name="map_topic" default="/fw_mini/global_map" />
+  <arg name="goal_topic" default="/neupan_goal" />
+  <arg name="path_topic" default="/initial_path" />
+  <arg name="map_output" default="$(env HOME)/neupan_maps/2d" />
+  <arg name="map_3d_output" default="$(env HOME)/neupan_maps/3d" />
+  <node if="$(eval arg('start_mapper') and arg('map_file') == '')" pkg="neupan_cpp_ros1" type="fastlio_grid_map.py" name="fastlio_grid_map" output="screen" required="true">
+    <rosparam command="load" file="$(arg mapping_config)" />
+    <param name="map_frame" value="$(arg map_frame)" />
+    <param name="base_frame" value="$(arg base_frame)" />
+    <param name="sensor_frame" value="$(arg sensor_frame)" />
+    <param name="output_directory" value="$(arg map_output)" />
+    <param name="output_directory_3d" value="$(arg map_3d_output)" />
+    <remap from="cloud" to="$(arg cloud_topic)" />
+    <remap from="map" to="$(arg map_topic)" />
+    <remap from="diagnostics" to="/fw_mini/map_diagnostics" />
+  </node>
+  <node if="$(eval arg('map_file') != '')" pkg="neupan_cpp_ros1" type="saved_map_navigation.py" name="fw_mini_saved_map" output="screen" required="true">
+    <param name="map_file" value="$(arg map_file)" />
+    <param name="map_frame" value="$(arg map_frame)" />
+    <param name="base_frame" value="$(arg base_frame)" />
+    <param name="lio_frame" value="camera_init" />
+    <remap from="map" to="$(arg map_topic)" />
+    <remap from="saved_cloud" to="/fw_mini/saved_map_cloud" />
+    <remap from="initialpose" to="/initialpose" />
+    <remap from="localization_ready" to="/fw_mini/localization_ready" />
+    <remap from="bridge_enabled" to="/fw_mini/bridge_enabled" />
+    <remap from="emergency_stop" to="/neupan_emergency_stop" />
+    <remap from="diagnostics" to="/fw_mini/localization_diagnostics" />
+  </node>
+  <node pkg="neupan_cpp_ros1" type="fw_mini_global_planner.py" name="fw_mini_global_planner" output="screen" required="true">
+    <rosparam command="load" file="$(arg global_config)" />
+    <param name="config_file" value="$(arg config_file)" />
+    <param name="map_frame" value="$(arg map_frame)" />
+    <param name="base_frame" value="$(arg base_frame)" />
+    <param name="localization_ready_topic" value="$(eval '/fw_mini/localization_ready' if arg('map_file') != '' else '')" />
+    <remap from="map" to="$(arg map_topic)" />
+    <remap from="goal" to="$(arg goal_topic)" />
+    <remap from="goal_compat" to="/move_base_simple/goal" />
+    <remap from="initial_path" to="$(arg path_topic)" />
+    <remap from="diagnostics" to="/fw_mini/global_diagnostics" />
+  </node>
+</launch>

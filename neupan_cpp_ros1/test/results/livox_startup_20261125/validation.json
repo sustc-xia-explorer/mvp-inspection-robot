@@ -1,0 +1,60 @@
+{
+  "perception_only": true,
+  "started_chassis": false,
+  "master_uri": "http://127.0.0.1:11341",
+  "protected_files_before": {
+    "neupan_cpp_ros1/launch/fw_mini_tf.launch": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+    "neupan_cpp_ros1/config/fw_mini_perception.yaml": "fc5dd464a0dd92196d1ac2e0705041174f5621f9a5dcdeae1b1d7ea82694f11b"
+  },
+  "run_manifest": "/home/xxz/neupan_hardware_results/livox_ip_fix_20261125/perception_runs/startup_20261125_015947_4515/run.json",
+  "topics": {
+    "/livox/imu": {
+      "count": 2914,
+      "frame": "livox_frame",
+      "hz": 194.01504587067038
+    },
+    "/scan": {
+      "count": 150,
+      "frame": "base_link",
+      "last_finite_ranges": 349,
+      "nearest_return": 0.2741345167160034,
+      "hz": 9.999214489224341
+    },
+    "/livox/lidar_local": {
+      "count": 150,
+      "frame": "livox_frame",
+      "last_points": 15338,
+      "hz": 10.008045731934535
+    },
+    "/livox/lidar": {
+      "count": 150,
+      "frame": "livox_frame",
+      "last_points": 20064,
+      "hz": 10.021207167137131
+    },
+    "/neupan/obstacle_cloud": {
+      "count": 150,
+      "frame": "base_link",
+      "last_points": 15089,
+      "hz": 10.02727084549228
+    },
+    "/cloud_registered_body": {
+      "count": 150,
+      "frame": "body",
+      "last_points": 15337,
+      "hz": 10.010838387366038
+    }
+  },
+  "tf_map_base_available": true,
+  "tf_translation": [
+    0.008086956005420504,
+    -0.008369020915244618,
+    -0.007576964997792979
+  ],
+  "passed": true,
+  "protected_files_after": {
+    "neupan_cpp_ros1/launch/fw_mini_tf.launch": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+    "neupan_cpp_ros1/config/fw_mini_perception.yaml": "fc5dd464a0dd92196d1ac2e0705041174f5621f9a5dcdeae1b1d7ea82694f11b"
+  },
+  "protected_files_unchanged": true
+}

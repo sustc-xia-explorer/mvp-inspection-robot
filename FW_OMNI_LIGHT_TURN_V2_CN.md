@@ -48,7 +48,7 @@ V2 的工控机RViz六个目标均到达，连续急弯最长低速1.28 s。相�
 
 实车启动文件：[fw_mini_hardware.launch](neupan_cpp_ros1/launch/fw_mini_hardware.launch)。
 
-- `ctrl_gear`：必填实测固件档号，当前7/8尚未核定。
+- `ctrl_gear`：必填，实车已核实使用8；车体系X向前、Y向左。
 - `map_frame / base_frame`：沿用 `map / base_link`。
 - `speed_limit`：首次0.05，最大不超过所选规划文件的0.18 m/s。
 - `publish_rate`：桥接50 Hz；规划器10 Hz。

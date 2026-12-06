@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="5" failures="0" disabled="0" errors="0" time="0" timestamp="2026-12-06T17:14:51.783" name="AllTests">
+  <testsuite name="ProximityStop" tests="4" failures="0" disabled="0" skipped="0" errors="0" time="0" timestamp="2026-12-06T17:14:51.783">
+    <testcase name="InstantHoldAndThreeDistinctClearFrames" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.783" classname="ProximityStop" />
+    <testcase name="IntermittentNoiseHoldsImmediatelyAndDoesNotPermanentlyLatch" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.783" classname="ProximityStop" />
+    <testcase name="ActualPersistentObstacleNeverReleases" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.783" classname="ProximityStop" />
+    <testcase name="HysteresisAndFaultAndClockResetCannotCountAsClear" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.783" classname="ProximityStop" />
+  </testsuite>
+  <testsuite name="LivoxQuality" tests="1" failures="0" disabled="0" skipped="0" errors="0" time="0" timestamp="2026-12-06T17:14:51.783">
+    <testcase name="AllConfidenceFieldsAreCheckedWithoutErasingMediumReturns" status="run" result="completed" time="0" timestamp="2026-12-06T17:14:51.783" classname="LivoxQuality" />
+  </testsuite>
+</testsuites>

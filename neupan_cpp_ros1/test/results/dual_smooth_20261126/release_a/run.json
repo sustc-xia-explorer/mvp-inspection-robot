@@ -1,0 +1,14 @@
+{
+  "vehicle_connected": false,
+  "binary_sha256": "ba2ea702f7aff4d242e203874a5f5b2621492fe84ce9ea1f571e3db421d502ad",
+  "config_sha256": "cc0e5a03f1b3967015009c3cf6b7af77c0942412bae91c06e2d2d20fa052b7aa",
+  "source_sha256": {
+    "test/validate_dual_continuous.py": "7acce247f5d5e6cd50978dc4cf791a1c81d3bb34ed96abb26994c78b6fbb991c",
+    "scripts/rviz_sim.py": "b810baee0ee3fbd52b6f9a39daca1fc07f3a681e547deb95752e0532a729c4e7",
+    "scripts/dual_ackermann_global.py": "9c08510c82fb55ce0fb856ffc742bc9428bf1784fc80627153e5f7c58fdb1788",
+    "scripts/dual_ackermann_plant.py": "b633561f0476d79fd25ea0479d8e8730e0e3ae206100917b4b2870943e889c28",
+    "test/validate_dual_ackermann.py": "edcbcab1cbc0910144a3025c4d1dc5ec30c563ad377aa92868df4cba0f4a654d"
+  },
+  "fixture_sha256": "4b103a94dfdad2801f4447d3e6f2521d9af6cbf997fc3e633d84541c975316f1",
+  "cases": "bar_auto_180,bar_retarget_moving,bar_wrap_below,bar_wrap_above,hard_90_open,hard_90_double,short_acute_zigzag,hard_90_walled,random_1103,random_2207,random_3301,random_4409,random_5519,random_6619,random_7103,random_8209"
+}

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="3" failures="0" disabled="0" errors="0" time="0.02" timestamp="2026-12-06T16:17:20.698" name="AllTests">
+  <testsuite name="Dune" tests="3" failures="0" disabled="0" skipped="0" errors="0" time="0.02" timestamp="2026-12-06T16:17:20.698">
+    <testcase name="MlpMatchesPyTorch" status="run" result="completed" time="0" timestamp="2026-12-06T16:17:20.698" classname="Dune" />
+    <testcase name="RobotGhMatchesUpstream" status="run" result="completed" time="0.001" timestamp="2026-12-06T16:17:20.699" classname="Dune" />
+    <testcase name="ForwardMatchesPython" status="run" result="completed" time="0.018" timestamp="2026-12-06T16:17:20.701" classname="Dune" />
+  </testsuite>
+</testsuites>

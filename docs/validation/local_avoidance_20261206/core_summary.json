@@ -1,0 +1,606 @@
+[
+  {
+    "name": "hardware_offset015",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/hardware_baseline.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.15,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": {
+      "time": 8.3,
+      "x": 1.1536194516255975,
+      "y": -4.38921730837012e-13,
+      "dune_distance": 0.39863664747564986,
+      "true_clearance": 0.3988805483747783
+    },
+    "sim_seconds": 12.8,
+    "final_pose": [
+      1.1536194516255975,
+      -4.38921730837012e-13,
+      2.50577048798153e-12
+    ],
+    "max_abs_lateral": 3.1504231548850827e-12,
+    "min_true_clearance": 0.3988805483747783,
+    "failed_qp": 0,
+    "stop_cycles": 46,
+    "planner_mean_ms": 18.33485729457364,
+    "planner_max_ms": 28.679483,
+    "elapsed_seconds": 2.8114363790000425,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.15,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "dmax060_offset015",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/only_dmax060.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.6,
+    "d_min": 0.14,
+    "offset": 0.15,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": null,
+    "sim_seconds": 12.0,
+    "final_pose": [
+      0.9648640989923338,
+      1.502486997382754e-06,
+      2.8817800177814015e-05
+    ],
+    "max_abs_lateral": 1.502486997382754e-06,
+    "min_true_clearance": 0.5876402232045714,
+    "failed_qp": 0,
+    "stop_cycles": 0,
+    "planner_mean_ms": 11.663988280991736,
+    "planner_max_ms": 33.798322,
+    "elapsed_seconds": 1.8257882509997216,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.15,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "stop008_offset015",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/only_stop008.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.08,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.15,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": null,
+    "sim_seconds": 14.4,
+    "final_pose": [
+      1.325777017400806,
+      -9.232538600619496e-08,
+      -8.051372052707918e-07
+    ],
+    "max_abs_lateral": 9.232538600619496e-08,
+    "min_true_clearance": 0.22672286182832047,
+    "failed_qp": 0,
+    "stop_cycles": 0,
+    "planner_mean_ms": 12.549760027586208,
+    "planner_max_ms": 24.916586,
+    "elapsed_seconds": 2.3135602420002215,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.15,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "hardware_centered",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/hardware_baseline.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.0,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": {
+      "time": 8.3,
+      "x": 1.153619451707835,
+      "y": -1.4912065485689273e-12,
+      "dune_distance": 0.39923429230304175,
+      "true_clearance": 0.39888054829216485
+    },
+    "sim_seconds": 12.8,
+    "final_pose": [
+      1.153619451707835,
+      -1.4912065485689273e-12,
+      8.513843355647738e-12
+    ],
+    "max_abs_lateral": 1.070492758561429e-11,
+    "min_true_clearance": 0.39888054829216485,
+    "failed_qp": 0,
+    "stop_cycles": 46,
+    "planner_mean_ms": 17.083018333333335,
+    "planner_max_ms": 27.496956,
+    "elapsed_seconds": 2.6515707710000243,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.0,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "hardware_no_obstacle",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/hardware_baseline.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.15,
+    "preplanned_detour": false,
+    "empty": true,
+    "ideal": false,
+    "arrived": true,
+    "first_stop": null,
+    "sim_seconds": 27.200000000000003,
+    "final_pose": [
+      3.929377294983246,
+      -5.638912807624245e-16,
+      8.937174594057924e-15
+    ],
+    "max_abs_lateral": 4.022491792608379e-12,
+    "min_true_clearance": 1.7525,
+    "failed_qp": 0,
+    "stop_cycles": 0,
+    "planner_mean_ms": 12.825453805860807,
+    "planner_max_ms": 45.170877,
+    "elapsed_seconds": 4.380549145999794,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "hardware_preplanned_detour",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/hardware_baseline.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.15,
+    "preplanned_detour": true,
+    "empty": false,
+    "ideal": false,
+    "arrived": true,
+    "first_stop": null,
+    "sim_seconds": 34.0,
+    "final_pose": [
+      3.9298971672772205,
+      0.016441533777643833,
+      -0.17508519956107632
+    ],
+    "max_abs_lateral": 1.0391236274297446,
+    "min_true_clearance": 0.7559177730989051,
+    "failed_qp": 0,
+    "stop_cycles": 0,
+    "planner_mean_ms": 18.029189387096775,
+    "planner_max_ms": 36.234408,
+    "elapsed_seconds": 7.36607883600027,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        0.7,
+        0.0
+      ],
+      [
+        1.3,
+        -1.0
+      ],
+      [
+        2.7,
+        -1.0
+      ],
+      [
+        3.3,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.15,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "hardware_offset055",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/hardware_baseline.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.24,
+    "d_min": 0.14,
+    "offset": 0.55,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": {
+      "time": 9.200000000000001,
+      "x": 1.2886194451626525,
+      "y": 3.819401605996636e-12,
+      "dune_distance": 0.3931549146101413,
+      "true_clearance": 0.39336765091638
+    },
+    "sim_seconds": 13.700000000000001,
+    "final_pose": [
+      1.2886194451626525,
+      3.819401605996636e-12,
+      -3.986107757058411e-11
+    ],
+    "max_abs_lateral": 7.580343289370784e-11,
+    "min_true_clearance": 0.39336765091638,
+    "failed_qp": 0,
+    "stop_cycles": 46,
+    "planner_mean_ms": 19.47951484782609,
+    "planner_max_ms": 30.295393,
+    "elapsed_seconds": 3.1858009560000937,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.55,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  },
+  {
+    "name": "dmax060_offset055",
+    "config": "/home/xiapilang/work/neupan_local_avoidance_repro_20261206/experiment_configs/only_dmax060.yaml",
+    "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "threshold": 0.4,
+    "d_max": 0.6,
+    "d_min": 0.14,
+    "offset": 0.55,
+    "preplanned_detour": false,
+    "empty": false,
+    "ideal": false,
+    "arrived": false,
+    "first_stop": null,
+    "sim_seconds": 12.700000000000001,
+    "final_pose": [
+      1.0658849205365781,
+      -0.0005773615736956494,
+      -0.010579005275612743
+    ],
+    "max_abs_lateral": 0.0005773615736956494,
+    "min_true_clearance": 0.5798271990877735,
+    "failed_qp": 0,
+    "stop_cycles": 0,
+    "planner_mean_ms": 14.089514914062502,
+    "planner_max_ms": 32.152065,
+    "elapsed_seconds": 2.2546256229998107,
+    "path": [
+      [
+        0.0,
+        0.0
+      ],
+      [
+        4.0,
+        0.0
+      ]
+    ],
+    "scene": {
+      "circles": [
+        [
+          2.0,
+          0.55,
+          0.2
+        ]
+      ],
+      "walls": [
+        [
+          -2.0,
+          -3.0,
+          6.0,
+          -3.0
+        ],
+        [
+          6.0,
+          -3.0,
+          6.0,
+          3.0
+        ],
+        [
+          6.0,
+          3.0,
+          -2.0,
+          3.0
+        ],
+        [
+          -2.0,
+          3.0,
+          -2.0,
+          -3.0
+        ]
+      ]
+    }
+  }
+]

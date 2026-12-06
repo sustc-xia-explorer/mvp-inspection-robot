@@ -1,0 +1,46 @@
+[
+  {
+    "config": "fw_mini_dual_ackermann.yaml",
+    "case": "straight",
+    "arrived": true,
+    "max_forward_mps": 0.2999999999999999,
+    "max_yaw_radps": 0.0,
+    "failed_qp": 0,
+    "unexpected_stop": 0,
+    "goal_error": 0.048091317104117515,
+    "passed": true
+  },
+  {
+    "config": "fw_mini_dual_ackermann.yaml",
+    "case": "rear_goal",
+    "arrived": true,
+    "max_forward_mps": 0.2999998621173989,
+    "max_yaw_radps": 1.2,
+    "failed_qp": 8,
+    "unexpected_stop": 0,
+    "goal_error": 0.035528148701838506,
+    "passed": false
+  },
+  {
+    "config": "fw_mini_dual_ackermann_navigation.yaml",
+    "case": "straight",
+    "arrived": true,
+    "max_forward_mps": 0.2999999999999999,
+    "max_yaw_radps": 0.0,
+    "failed_qp": 0,
+    "unexpected_stop": 0,
+    "goal_error": 0.08164500690648957,
+    "passed": true
+  },
+  {
+    "config": "fw_mini_dual_ackermann_navigation.yaml",
+    "case": "rear_goal",
+    "arrived": true,
+    "max_forward_mps": 0.2998735249156504,
+    "max_yaw_radps": 1.2,
+    "failed_qp": 0,
+    "unexpected_stop": 0,
+    "goal_error": 0.08102409330896171,
+    "passed": true
+  }
+]

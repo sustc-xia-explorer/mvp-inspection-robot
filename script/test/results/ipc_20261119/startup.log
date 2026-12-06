@@ -1,0 +1,36 @@
+[17:02:54] 源码：/home/xxz/work/neupan_fw_mini_hardware_update_20261028/neupan_cpp_ros1；环境：/home/xxz/neupan_omni_hardware_build/activate.bash；底盘档8，合成速度上限 0.050 m/s。
+[17:02:54] 底盘驱动会使能电机；桥接默认禁用，保持小车静止完成FAST-LIO初始化。
+[17:02:54] 启动 master：roscore -p 11311
+[17:02:54] 检查通过：ROS master
+[17:02:54] 启动 record：rosbag record --lz4 -O /home/xxz/neupan_hardware_results/startup_20261119_170254_189537/fw_mini.bag /tf /tf_static /scan /Odometry /initial_path /neupan_goal /neupan_cmd_vel /neupan_diagnostics /neupan_arrive /ctrl_cmd /ctrl_fb /io_fb /motor_fb /neupan_emergency_stop /fw_mini/bridge_enabled /lf_wheel_fb /lr_wheel_fb /rf_wheel_fb /rr_wheel_fb /steering_motor_current_fb /drive_motor_current_fb /error_fb /fw_mini/applied_cmd_vel /fw_mini/measured_cmd_vel /fw_mini/diagnostics /fw_mini/test_cmd
+[17:02:55] 启动 livox：roslaunch livox_ros_driver2 msg_MID360s.launch xfer_format:=1 multi_topic:=0 publish_freq:=10.0
+[17:02:58] 检查通过：MID360S CustomMsg 与 IMU 持续更新
+[17:02:58] 启动 fastlio：roslaunch fast_lio mapping_mid360.launch rviz:=false
+[17:03:00] 检查通过：FAST-LIO 点云 frame=body、camera_init → body 动态TF
+[17:03:00] 启动 static_tf：roslaunch neupan_cpp_ros1 fw_mini_tf.launch publish_body_to_base:=true publish_map_to_camera_init:=true
+[17:03:00] 检查通过：原安装TF及 map → base_link 连通、动态位姿新鲜
+[17:03:00] 启动 scan：roslaunch neupan_cpp_ros1 livox_scan.launch cloud_topic:=/cloud_registered_body target_frame:=base_link min_height:=0.10 max_height:=1.00
+[17:03:01] 检查通过：/scan 持续更新，frame=base_link
+[17:03:01] 配置 can0 为500000 bit/s；sudo可能需要输入工控机密码。
+[17:03:12] 底盘驱动使用原厂电机使能配置；当前桥接尚未启动，遥控摇杆保持回中。
+[17:03:12] 启动 driver：roslaunch neupan_cpp_ros1 fw_mini_driver.launch can_interface:=can0
+[17:03:13] 检查通过：/ctrl_fb 和 /io_fb 持续反馈
+[17:03:13] 启动 hardware：roslaunch neupan_cpp_ros1 fw_mini_hardware.launch ctrl_gear:=8 speed_limit:=0.05 config_file:=/home/xxz/work/neupan_fw_mini_hardware_update_20261028/neupan_cpp_ros1/config/profiles/ros1/fw_mini_omni_light_turn_v2.yaml dune_checkpoint:=/home/xxz/work/neupan_fw_mini_hardware_update_20261028/neupan_cpp_ros1/models/fw_mini.bin map_frame:=map base_frame:=base_link start_planner:=true command_topic:=/neupan_cmd_vel bridge_output:=/home/xxz/neupan_hardware_results/startup_20261119_170254_189537/bridge use_rviz:=true
+[17:03:14] 检查通过：桥接服务可用且默认 disabled
+[17:03:14] 检查通过：全向桥接诊断更新
+[17:03:14] 检查通过：C++ NeuPAN 在线并等待目标
+[17:03:14] 就绪：FW-OMNI-LIGHT-TURN-V2，CAN=can0，控制档8，反馈档=8，上限=0.050 m/s。
+[17:03:14] 反馈：遥控接管=False，物理急停=False；桥接保持 DISABLED。
+[17:03:14] 日志/配置/bag：/home/xxz/neupan_hardware_results/startup_20261119_170254_189537
+[17:03:14] 现场检查后另开终端 source /home/xxz/neupan_omni_hardware_build/activate.bash；使能由操作者手动调用 /fw_mini_bridge/enable。
+[17:03:14] 在RViz用 2D Nav Goal 设置短目标（/neupan_goal）；本入口没有全局A*；Ctrl+C 请求禁用并关闭本次进程。
+[17:05:43] 收到停止请求。
+[17:05:44] 本次桥接已请求禁用。
+[17:05:44] 关闭本次启动的 hardware
+[17:05:45] 关闭本次启动的 driver
+[17:05:46] 关闭本次启动的 scan
+[17:05:46] 关闭本次启动的 static_tf
+[17:05:46] 关闭本次启动的 fastlio
+[17:05:48] 关闭本次启动的 livox
+[17:05:49] 关闭本次启动的 record
+[17:05:49] 关闭本次启动的 master

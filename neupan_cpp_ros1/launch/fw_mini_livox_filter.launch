@@ -1,0 +1,18 @@
+<launch>
+  <arg name="raw_topic" default="/livox/lidar" />
+  <arg name="target_frame" default="base_link" />
+  <arg name="obstacle_min_clearance" default="" doc="Empty uses the perception YAML; other robots may explicitly override it." />
+  <node pkg="neupan_cpp_ros1" type="livox_local_filter_node" name="neupan_livox_filter" output="screen">
+    <!-- Private copy is read only to verify mapping/extrinsic_R and T.
+         Its preprocess fields are not used; global FAST-LIO blind is 0.05. -->
+    <rosparam command="load" file="$(find fast_lio)/config/mid360.yaml" />
+    <rosparam command="load" file="$(find neupan_cpp_ros1)/config/fw_mini_perception.yaml" />
+    <param name="target_frame" value="$(arg target_frame)" />
+    <param if="$(eval arg('obstacle_min_clearance') != '')" name="obstacle_min_clearance"
+           type="double" value="$(arg obstacle_min_clearance)" />
+    <remap from="raw" to="$(arg raw_topic)" />
+    <remap from="filtered" to="/livox/lidar_local" />
+    <remap from="cloud" to="/neupan/obstacle_cloud" />
+    <remap from="diagnostics" to="/neupan/livox_filter_diagnostics" />
+  </node>
+</launch>

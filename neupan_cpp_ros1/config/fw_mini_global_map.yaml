@@ -1,0 +1,23 @@
+# Online mapping; save_map exports a paired 2D/3D map for manual initialization.
+resolution: 0.05
+width: 30.0
+height: 30.0
+update_rate: 2.0
+cloud_timeout: 1.0
+min_height: 0.03
+max_height: 1.00
+max_range: 8.0
+# Refit the supported floor on each observation, without changing the field TF.
+# Floor endpoints clear stale hits with repeated evidence; high rays cannot.
+# An explicit numeric value disables fitting for a separately measured floor.
+ground_z: auto
+ground_expected_z: 0.0
+robot_length: 0.495
+robot_width: 0.360
+# Same current-frame self-vehicle exclusion as fw_mini_perception.yaml:
+# points within this XY distance of the body rectangle are not mapped.
+obstacle_min_clearance: 0.20
+# 3D export keeps one registered XYZ return per voxel, including floor/ceiling.
+# Disk-backed accumulation and streamed export have no point-count limit.
+# The persistent cache is stored in output_directory_3d/.cache by default.
+pcd_voxel_size: 0.04

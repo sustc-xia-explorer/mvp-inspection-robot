@@ -1,0 +1,36 @@
+{
+  "deployed": true,
+  "files": {
+    "src/livox_local_filter_node.cpp": "df970063ab73c616d24a9632f71b7ae0bd1d3aa931c0bf4b0ab7db873a5f8b50",
+    "src/near_obstacle_filter.hpp": "639de8721c01e5fce4b44cbced7e791eb26f846f2418ec78667316d9acd99f5f",
+    "src/neupan_node.cpp": "298a60ac491a9c2e4d84707bda716a143942991d7f827b70b3b233ebf969b234",
+    "config/fw_mini_perception.yaml": "66d717d2e6075747c82e02522423256a6a4a57fea51d4da71153e5553bdd0923",
+    "config/fw_mini_dual_ackermann.yaml": "198560c446a203312076e5ec2d5cce2b6e3b68ea8141e439651a3603e3bdbfa0",
+    "CMakeLists.txt": "473a28c24b10da42df973d03882aef6fc6d919d7aa905f493253d5cdf4c5cafe",
+    "test/test_near_obstacle_filter.cpp": "875f3a3279a16e4499f804cee5213831f6d4240f2a4b5ddb3d6092d0a254e04e",
+    "test/near_obstacle_transport_test.py": "274eb9495fa590393947ace31f4d95119898587966ff821455c57424d2b12d25",
+    "launch/fw_mini_livox_filter.launch": "0d6d3bf20ff25022247a27665014cbbf569bb89e2190a8806eb2ec297d2be74e"
+  },
+  "binaries": {
+    "neupan_node": "f05271d681c41a788cffcf6ceecfc99f6c7088dd2ca73a3254406c60c0636fb7",
+    "livox_local_filter_node": "67cd20978a801563adb38751b1d24d11645453f75d14ea83123b7410e68b6715"
+  },
+  "protected_unchanged": true,
+  "backup": "/home/xxz/neupan_hardware_results/near_filter_stop40_20261125/active_before",
+  "hardware_processes_started": false,
+  "motion_enabled": false,
+  "launch_parameter_check": [
+    {
+      "override": null,
+      "loaded": 0.2
+    },
+    {
+      "override": "0.20",
+      "loaded": 0.2
+    },
+    {
+      "override": "0.0",
+      "loaded": 0.0
+    }
+  ]
+}

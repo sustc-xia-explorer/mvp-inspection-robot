@@ -1,0 +1,54 @@
+# FW-4WS-FRONT-V1: LOCAL SIMULATION ONLY, confirmed vehicle control gear = 6.
+# Keep FW-OMNI-LIGHT-TURN-V2 and hardware defaults frozen.
+receding: 10
+step_time: 0.1
+ref_speed: 0.15
+collision_threshold: 0.08
+robot:
+  kinematics: dual_ackermann
+  length: 0.495
+  width: 0.360
+  wheelbase: 0.0  # historical footprint origin offset, NOT physical axle distance
+  max_speed: [0.18, 0.40]  # forward m/s, yaw rad/s
+  max_acce: [0.20, 0.60]  # m/s^2, rad/s^2
+dual_ackermann:
+  axle_distance: 0.350
+  track_width: 0.250
+  wheel_radius: 0.070
+  # Conservative assumed actuator limits, not identified from real gear-6 data.
+  steering_limit: 1.1344640138  # 65 deg; center spin needs about 54.46 deg
+  rolling_steering_limit: 0.6108652382  # 35 deg, separate from center spin
+  steering_rate: 0.8
+  wheel_speed_limit: 0.25
+  heading_enter: 0.5235987756  # stop and turn above 30 deg
+  heading_exit: 0.1047197551   # turn handover within 6 deg, with braking
+  lookahead: 0.24
+  corner_angle: 0.6108652382   # explicit stop/spin for >=35 deg path vertices
+  corner_stop_distance: 0.045
+  corner_handover_distance: 0.08  # slow approach may turn early, only with complete sweep clearance
+  linear_jerk: 0.60
+  angular_jerk: 1.50
+  command_linear_jerk: 0.40  # first step uses execution feedback; full horizon also constrained
+  command_angular_jerk: 1.20
+ipath:
+  curve_style: line
+  loop: false
+  arrive_threshold: 0.10
+  close_threshold: 0.0
+  ind_range: 30
+  arrive_index_threshold: 1
+  arc_length_sampling: true
+pan:
+  iter_num: 2
+  dune_max_num: 100
+  nrmp_max_num: 10
+  iter_threshold: 0.1
+adjust:
+  q_s: [6.0, 6.0, 3.0]
+  p_u: 0.7
+  eta: 1.0
+  d_max: 0.26
+  d_min: 0.16
+  ro_obs: 600.0
+  bk: 0.05
+  control_change_weight: [16.0, 8.0]

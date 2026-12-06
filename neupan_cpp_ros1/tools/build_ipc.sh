@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Build this package's omni-capable core in a new workspace, without sudo.
+# Build diff/omni/dual_ackermann core and ROS1 nodes without sudo.
 set -euo pipefail
 mode="${1:-all}"
 if [[ "$mode" != core && "$mode" != all ]]; then
@@ -111,7 +111,11 @@ if [[ -e "$link" || -L "$link" ]]; then
 else
   ln -s -- "$pkg" "$link"
 fi
-catkin_make -C "$ros_ws" -j"$jobs" -l"$jobs" \
+hardware_args=(-DNEUPAN_BUILD_LIVOX_FILTER=OFF)
+if [[ -n "${NEUPAN_LIVOX_CMAKE_DIR:-}" ]]; then
+  hardware_args=(-DNEUPAN_BUILD_LIVOX_FILTER=ON "-Dlivox_ros_driver2_DIR=$NEUPAN_LIVOX_CMAKE_DIR")
+fi
+catkin_make -C "$ros_ws" -j"$jobs" -l"$jobs" "${hardware_args[@]}" \
   -DCMAKE_BUILD_TYPE=Release -DCATKIN_ENABLE_TESTING=OFF \
   -DNEUPAN_ROS1_CORE_TESTS=OFF -DPYTHON_EXECUTABLE=/usr/bin/python3 \
   "-DCMAKE_PREFIX_PATH=$prefix;${CMAKE_PREFIX_PATH//:/;}" \
@@ -123,4 +127,4 @@ catkin_make -C "$ros_ws" -j"$jobs" -l"$jobs" \
   printf 'export ROS_PACKAGE_PATH=%q"${ROS_PACKAGE_PATH:+:$ROS_PACKAGE_PATH}"\n' "$ros_ws/src"
   printf 'export NEUPAN_OMNI_NODE_BINARY=%q\n' "$ros_ws/devel/lib/neupan_cpp_ros1/neupan_node"
 } > "$build_root/activate.bash"
-echo "Omni/diff ROS1 build completed. Run: source $build_root/activate.bash"
+echo "ROS1 core and nodes built. Run: source $build_root/activate.bash"

@@ -1,0 +1,12 @@
+map_timeout: 2.0
+pose_timeout: 0.5
+planner:
+  safety_margin: 0.45
+  stop_margin_extra: 0.05
+  occupied_threshold: 50
+  clearance_weight: 6.0
+  preferred_clearance: 0.60
+  corner_cut: 0.60
+  path_spacing: 0.03
+  planning_timeout: 2.0
+  replan_deviation: 0.30

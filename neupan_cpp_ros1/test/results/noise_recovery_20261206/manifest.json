@@ -1,0 +1,43 @@
+{
+  "parameters_verified": 190,
+  "source_sha256": {
+    "neupan_cpp_ros1/src/go2_sdk_bridge.cpp": "3f8f3af1e957fbca0ecec200420624be6c1621982814ad07fb4ca32d10cc7a0d",
+    "neupan_cpp_ros1/src/spatial_support.hpp": "34336b54947966c8d1df6c5a42ae101ae92331566ce496d2afe81c3f30938fc3",
+    "neupan_cpp_ros1/src/near_ground_filter.hpp": "bdc5830e6e4dcc70952a4cc15a9e86ed4d6733db3685958857f4c654fc0715df",
+    "neupan_cpp_ros1/src/livox_local_filter_node.cpp": "6840778cec84aedc2bf662226679bfdaf31c127d689ec147662a3eb49d5c0ddd",
+    "neupan_cpp_ros1/src/neupan_node.cpp": "edac5a88f57c5f1a8e54f1c177815ae1279a504f19f78733776f1087c2c75619",
+    "neupan_cpp_ros1/src/near_obstacle_filter.hpp": "639de8721c01e5fce4b44cbced7e791eb26f846f2418ec78667316d9acd99f5f",
+    "neupan_cpp_ros1/src/astar_global_node.cpp": "9ee1f7f941cad87f5ab15c797817abbecd17e51d32cc74e1dea6b2ba96e8a13c",
+    "neupan_cpp_ros1/core/include/neupan/tensor_io.hpp": "81bab2bc46a05c46f29e9dbe8a486cb0dcde0cdc3016eb44f6148a774f08ec5b",
+    "neupan_cpp_ros1/core/include/neupan/command_limiter.hpp": "6e9199ddf0174e7bab87b1a5928457bbb3d0f8114ecb55cb02f172adc312144a",
+    "neupan_cpp_ros1/core/include/neupan/robot.hpp": "7c96b59bb87f3d514bd83275dbe93e25eb368734332235b62be779d227851f59",
+    "neupan_cpp_ros1/core/include/neupan/pan.hpp": "c8a12c9003cc2632ac3986ff2a50a6ff6f38daaf41ba5eec01000eea5a461fa9",
+    "neupan_cpp_ros1/core/include/neupan/execution_feedback.hpp": "63a18f33456af037e8d9065767ae998c5afa4a66c7e89d83e03785073bb48f91",
+    "neupan_cpp_ros1/core/include/neupan/types.hpp": "3a11eac9fe2055aab7ef4da30f19b4ac4084ea2a69b84c25fb895dbc66980140",
+    "neupan_cpp_ros1/core/include/neupan/neupan_planner.hpp": "3c5de54f1469c777fd36910754a6586e6aa623a6d807380f113e68c6f26363ea",
+    "neupan_cpp_ros1/core/include/neupan/initial_path.hpp": "f6118fce858ad09b9650d3d85aecda617092d2fc5a537c1a1b828522985003b7",
+    "neupan_cpp_ros1/core/include/neupan/local_avoidance.hpp": "54686d30882bf9905d3f53bc0e5a8c2bda90d9a8a1043a3334ca111268e8439b",
+    "neupan_cpp_ros1/core/include/neupan/obstacle_evidence.hpp": "81ffc89c152ba73fdee7bec7a678ba39533e298de52ba0570d603038aae70338",
+    "neupan_cpp_ros1/core/include/neupan/dune.hpp": "c547c3197f7e5cbe36c7c64d35e5083a020825300cf37771b8aeaad0ac184754",
+    "neupan_cpp_ros1/core/include/neupan/nrmp.hpp": "934f9e35f9c0f120b53fef394f6dfe5b3659c6303a66d1871da6f4d635ff527c",
+    "neupan_cpp_ros1/core/include/neupan/mlp.hpp": "090afe6aa568da179180d4df074a5101df16e91c6355b721cc2c80e05512494c",
+    "neupan_cpp_ros1/core/src/robot.cpp": "cc79541629fbaaebcfa021f9f62721e87677eb676d455c5dc367873c6bfda795",
+    "neupan_cpp_ros1/core/src/local_avoidance.cpp": "0118ba5cba3c45876dc4e8d10ece3c8e122463686e6c327c191e81d6b4330195",
+    "neupan_cpp_ros1/core/src/tensor_io.cpp": "4caa4f8d1219bf43ce5722ffcbe956a126699d70b0c4f16741743230103f1334",
+    "neupan_cpp_ros1/core/src/initial_path.cpp": "94606537bd8da7aaaadd524ee7147d9b878db037d99e21ba5f9e734e5ddce153",
+    "neupan_cpp_ros1/core/src/dune.cpp": "39c53b76ba346f0b8331709449fa9a8c0acdda5ae25354e1719ca40ccaa587ce",
+    "neupan_cpp_ros1/core/src/neupan_planner.cpp": "327c6ce0870c905d2c6b87c17c5aa3df36dcd23304b551e179c6503e6aca3bc6",
+    "neupan_cpp_ros1/core/src/nrmp.cpp": "e20c5dbd75210c5ac549060ca501400089a67e5277e8d5e4070bf42e2bf976b9",
+    "neupan_cpp_ros1/core/src/pan.cpp": "3effd386eba5bf944ce0c7cdefd6da17563223b69e31f9e58aab3569dc74cd25",
+    "neupan_cpp_ros1/core/src/mlp.cpp": "ecd6ae1b8120922347243f9b1756c7f4a1f4cb58365e8fbf41d5e52551d034f5",
+    "neupan_cpp_ros1/core/tools/sim_backend.cpp": "03d2ccf234f7ad829b8fe228da195bb24258dd7409e4ffdf6c42edbbd1542b2c",
+    "neupan_cpp_ros1/core/CMakeLists.txt": "8735a684472562f51be500d4b2e0bed3d6107326aeecfcdafc66978392b2f26b",
+    "neupan_cpp_ros1/test/obstacle_evidence_ros_test.py": "560a3d7559c39ace9f9770362123799e08041d026bc353b9fec28308ab85a719",
+    "neupan_cpp_ros1/test/validate_live_avoidance.py": "158b6b0ef1f3a444e887d1b1cc3605a278c7e78d9f060dc5369e9bdf59ce546c"
+  },
+  "binaries": {
+    "/home/xiapilang/work/neupan_dual_smooth_ros_build_20261126/devel/lib/neupan_cpp_ros1/neupan_node": "4d139c8b36eb6d4349a3e15aa6b8fae5301bb7edc2fb3cce2e0531237f430eff",
+    "/home/xiapilang/work/neupan_dual_smooth_ros_build_20261126/core/neupan_ros1_sim_backend": "634e17f0221eea46bc3f3bc66d85bba5178a2517dbb6194a2951a50ffab6c265",
+    "/home/xiapilang/work/neupan_noise_and_recovery_fix_20261206/filter_build/livox_local_filter_node": "e2dd7f6d8d02a79fe613a70e072fcc9b13ffa10e7ac81c1fe2739ff42dff61bb"
+  }
+}

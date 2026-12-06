@@ -1,0 +1,9 @@
+{
+  "passed": true,
+  "points": 1000,
+  "max_absolute_error": 3.725290298461914e-07,
+  "rms_error": 4.225101676855246e-08,
+  "tolerance": 0.0001,
+  "checkpoint_sha256": "8aab8ee38bf20029b355f823731d616e544dbc13cff21f2134d66a8b928710ea",
+  "model_sha256": "4e29979bf3c5d367763b559cb31a2fa1263dfd73cc1c263c604345d394b2546a"
+}

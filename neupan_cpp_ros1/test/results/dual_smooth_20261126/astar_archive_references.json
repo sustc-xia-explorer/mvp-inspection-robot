@@ -1,0 +1,10 @@
+{
+  "diff": {
+    "path": "/home/xiapilang/work/neupan_noetic_bundle/neupan_cpp/neupan_cpp_ros1/scripts/rviz_sim.py",
+    "sha256": "1e1141d21d78db44d7c057e631294ee9aa4313f8053c2cb207cd6cd9eeb4fe61"
+  },
+  "omni_v2": {
+    "path": "/home/xiapilang/work/neupan_omni_light_turn_v2_noetic_bundle_20261028/neupan_cpp_ros1/scripts/rviz_sim.py",
+    "sha256": "b91f16032ae44fbf4ebe987b090639c392064501f7db4993013a2421b0c9ec9c"
+  }
+}

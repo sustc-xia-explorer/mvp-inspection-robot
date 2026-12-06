@@ -3,6 +3,7 @@
 #include "neupan/neupan_planner.hpp"
 #include "neupan/mlp.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <iomanip>
 #include <iostream>
@@ -10,8 +11,9 @@
 #include <string>
 
 int main(int argc, char** argv) {
-  if (argc != 3) {
-    std::cerr << "usage: neupan_sim_backend config.yaml model.bin\n";
+  const bool extended=argc==4 && std::string(argv[3])=="--extended-diagnostics";
+  if ((argc != 3 && argc != 4) || (argc==4 && !extended)) {
+    std::cerr << "usage: neupan_sim_backend config.yaml model.bin [--extended-diagnostics]\n";
     return 2;
   }
   try {
@@ -19,6 +21,7 @@ int main(int argc, char** argv) {
     const auto mlp = neupan::MLP::load(argv[2]);
     std::cout << std::setprecision(17);
     std::string command;
+    neupan::NeuPANPlanner::Info last_info;
     while (std::cin >> command) {
       if (command == "MLP") {
         int n;
@@ -53,11 +56,39 @@ int main(int argc, char** argv) {
           planner.reset();
         }
         std::cout << "READY\n" << std::flush;
+      } else if (command == "COVERAGE") {
+        int known;if (!(std::cin>>known) || (known!=0 && known!=1)) throw std::runtime_error("bad rotation coverage");
+        planner.setRotationClearanceKnown(known!=0);
+        std::cout << "ACK\n" << std::flush;
       } else if (command == "APPLIED") {
         neupan::Vec2 u;
         if (!(std::cin >> u(0) >> u(1))) throw std::runtime_error("bad applied command");
         planner.setAppliedCommand(u);
         std::cout << "ACK\n" << std::flush;
+      } else if (command == "MEASURED") {
+        neupan::Vec2 motion;double interval;
+        if (!(std::cin>>motion(0)>>motion(1)>>interval))
+          throw std::runtime_error("bad measured motion");
+        planner.setCommandInterval(interval);
+        planner.setMeasuredMotion(motion);
+        std::cout<<"ACK\n"<<std::flush;
+      } else if (command == "RESET_HISTORY") {
+        planner.resetCommandHistory();
+        std::cout<<"ACK\n"<<std::flush;
+      } else if (command == "STATUS") {
+        const auto& info=last_info;
+        std::cout<<"{\"reason\":"<<std::quoted(info.local_avoidance_reason)
+                 <<",\"strategy\":"<<std::quoted(info.local_avoidance_strategy)
+                 <<",\"search_attempts\":"<<info.local_search_attempts
+                 <<",\"expanded\":"<<info.local_search_expanded
+                 <<",\"bounds_rejected\":"<<info.local_search_bounds_rejected
+                 <<",\"route_heading_error\":"<<info.local_route_heading_error
+                 <<",\"route\":[";
+        bool first=true;for (const auto& point:planner.localRoute()) {
+          if (!first) std::cout<<',';first=false;
+          std::cout<<'['<<point.x()<<','<<point.y()<<']';
+        }
+        std::cout<<"]}\n"<<std::flush;
       } else if (command == "STEP") {
         neupan::Vec3 state;
         int n;
@@ -70,6 +101,7 @@ int main(int argc, char** argv) {
         neupan::NeuPANPlanner::Info info;
         const auto begin = std::chrono::steady_clock::now();
         auto action = planner.forward(state, points, info);
+        last_info=info;
         const double ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - begin).count();
         // Match the ROS1 wrapper's default solver_fail_grace=0.
@@ -77,7 +109,21 @@ int main(int argc, char** argv) {
         std::cout << action(0) << ' ' << action(1) << ' ' << info.solved << ' '
                   << info.stop << ' ' << info.arrive << ' ' << info.min_distance
                   << ' ' << ms << ' ' << info.raw_action(0) << ' ' << info.raw_action(1)
-                  << ' ' << info.braking << '\n' << std::flush;
+                  << ' ' << info.braking;
+        if (planner.isDualAckermann()) {
+          int phase=info.motion_phase=="center_spin" ? 2 : info.motion_phase=="brake_before_turn" ? 1 :
+              info.motion_phase=="brake_after_turn" ? 3 : info.motion_phase=="await_rotation_clearance" ? 4 : 0;
+          std::cout<<' '<<phase<<' '<<info.heading_error<<' '<<info.rotation_clearance_known
+                   <<' '<<info.solver_status<<' '<<info.jerk_boundary_recovery;
+        }
+        if (extended) {
+          double deviation=0.;
+          for (int i=0;i<info.opt_s.cols() && i<info.ref_s.cols();++i)
+            deviation=std::max(deviation,(info.opt_s.col(i).head<2>()-info.ref_s.col(i).head<2>()).norm());
+          std::cout<<' '<<info.local_avoidance_active<<' '<<info.local_avoidance_blocked
+                   <<' '<<info.local_avoidance_replans<<' '<<deviation;
+        }
+        std::cout<<'\n'<<std::flush;
       } else {
         throw std::runtime_error("unknown command");
       }

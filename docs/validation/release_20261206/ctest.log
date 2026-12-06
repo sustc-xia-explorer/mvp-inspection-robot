@@ -1,0 +1,26 @@
+Internal ctest changing into directory: /home/xiapilang/work/neupan_dual_smooth_ros_build_20261126/core
+Test project /home/xiapilang/work/neupan_dual_smooth_ros_build_20261126/core
+      Start  1: ros1_test_dune
+ 1/10 Test  #1: ros1_test_dune ...................   Passed    0.03 sec
+      Start  2: ros1_test_nrmp
+ 2/10 Test  #2: ros1_test_nrmp ...................   Passed    0.04 sec
+      Start  3: ros1_test_replay
+ 3/10 Test  #3: ros1_test_replay .................   Passed    0.20 sec
+      Start  4: ros1_test_command_limits
+ 4/10 Test  #4: ros1_test_command_limits .........   Passed    0.02 sec
+      Start  5: ros1_test_dual_ackermann
+ 5/10 Test  #5: ros1_test_dual_ackermann .........   Passed    0.12 sec
+      Start  6: ros1_test_execution_feedback
+ 6/10 Test  #6: ros1_test_execution_feedback .....   Passed    0.08 sec
+      Start  7: ros1_test_local_avoidance
+ 7/10 Test  #7: ros1_test_local_avoidance ........   Passed    0.23 sec
+      Start  8: ros1_test_obstacle_evidence
+ 8/10 Test  #8: ros1_test_obstacle_evidence ......   Passed    0.00 sec
+      Start  9: ros1_test_proximity_stop
+ 9/10 Test  #9: ros1_test_proximity_stop .........   Passed    0.00 sec
+      Start 10: ros1_test_omni
+10/10 Test #10: ros1_test_omni ...................   Passed    1.22 sec
+
+100% tests passed, 0 tests failed out of 10
+
+Total Test time (real) =   1.96 sec

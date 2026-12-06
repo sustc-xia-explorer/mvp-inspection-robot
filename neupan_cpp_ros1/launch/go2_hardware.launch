@@ -1,0 +1,58 @@
+<launch>
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/go2_diff.yaml" />
+  <arg name="dune_checkpoint" default="$(find neupan_cpp_ros1)/models/go2.bin" />
+  <arg name="network_interface" default="enxec1ac300a648" />
+  <arg name="dds_address" default="192.168.123.99" />
+  <arg name="dry_run" default="false" />
+  <arg name="keyboard_control" default="false" />
+  <arg name="use_rviz" default="false" />
+  <arg name="map_frame" default="map" />
+  <arg name="base_frame" default="base_link" />
+  <arg name="scan_topic" default="/scan" />
+  <arg name="cmd_topic" default="$(eval '/go2/keyboard_cmd_vel' if arg('keyboard_control') else '/go2/neupan_cmd_vel')" />
+
+  <include unless="$(arg keyboard_control)" file="$(find neupan_cpp_ros1)/launch/neupan_cpp_ros1.launch">
+    <arg name="config_file" value="$(arg config_file)" />
+    <arg name="dune_checkpoint" value="$(arg dune_checkpoint)" />
+    <arg name="map_frame" value="$(arg map_frame)" />
+    <arg name="base_frame" value="$(arg base_frame)" />
+    <arg name="lidar_frame" value="$(arg base_frame)" />
+    <arg name="scan_topic" value="$(arg scan_topic)" />
+    <arg name="external_path_timeout" value="1.0" />
+    <arg name="cmd_topic" value="$(arg cmd_topic)" />
+    <arg name="applied_cmd_topic" value="" />
+    <arg name="rotation_clearance_topic" value="" />
+    <arg name="forward_speed_limit" value="0.0" />
+    <arg name="marker_z" value="0.1" />
+    <arg name="scan_range_min" value="0.20" />
+    <arg name="scan_range_max" value="4.50" />
+  </include>
+
+  <group unless="$(arg keyboard_control)">
+    <node pkg="costmap_2d" type="costmap_2d_node" name="go2_global_costmap" output="screen">
+      <rosparam command="load" file="$(find neupan_cpp_ros1)/config/go2_global_costmap.yaml" ns="costmap" />
+      <param name="costmap/global_frame" value="$(arg map_frame)" />
+      <param name="costmap/robot_base_frame" value="$(arg base_frame)" />
+      <param name="costmap/obstacles/scan/topic" value="$(arg scan_topic)" />
+    </node>
+    <node pkg="neupan_cpp_ros1" type="astar_global_node" name="go2_astar" output="screen">
+      <param name="map_frame" value="$(arg map_frame)" />
+      <param name="base_frame" value="$(arg base_frame)" />
+      <param name="map_topic" value="/go2_global_costmap/costmap/costmap" />
+      <param name="goal_topic" value="/neupan_goal" />
+      <param name="map_timeout" value="0.8" />
+      <param name="robot_config" value="$(arg config_file)" />
+    </node>
+  </group>
+
+  <node pkg="neupan_cpp_ros1" type="go2_sdk_bridge" name="go2_bridge" output="screen">
+    <rosparam command="load" file="$(arg config_file)" />
+    <param name="network_interface" value="$(arg network_interface)" />
+    <param name="dds_address" value="$(arg dds_address)" />
+    <param name="dry_run" value="$(arg dry_run)" />
+    <param name="keyboard_control" value="$(arg keyboard_control)" />
+    <remap from="~cmd_vel" to="$(arg cmd_topic)" />
+  </node>
+
+  <include if="$(arg use_rviz)" file="$(find neupan_cpp_ros1)/launch/go2_rviz.launch" />
+</launch>

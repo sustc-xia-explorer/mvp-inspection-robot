@@ -1,0 +1,41 @@
+{
+  "passed": true,
+  "software_output_guards_temporarily_bypassed": true,
+  "physical_parking_released": false,
+  "normal_bridge_restored": true,
+  "phases": [
+    {
+      "name": "zero_before",
+      "vx": 0.0,
+      "wz_rad": 0.0,
+      "seconds": 0.16
+    },
+    {
+      "name": "current_rear_goal_turn",
+      "vx": 0.0,
+      "wz_rad": -0.4,
+      "seconds": 0.8
+    },
+    {
+      "name": "zero_between",
+      "vx": 0.0,
+      "wz_rad": 0.0,
+      "seconds": 0.16
+    },
+    {
+      "name": "forward_encoding_probe_not_current_goal",
+      "vx": 0.15,
+      "wz_rad": 0.0,
+      "seconds": 0.8
+    }
+  ],
+  "can_frames": 319,
+  "turn_frame_count": 80,
+  "forward_frame_count": 81,
+  "all_can_checksums_ok": true,
+  "chassis_feedback_gears": [
+    0
+  ],
+  "max_measured_chassis_x": 0.0,
+  "max_measured_wheel_speed": 0.0
+}

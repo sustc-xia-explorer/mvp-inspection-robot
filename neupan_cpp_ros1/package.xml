@@ -21,8 +21,13 @@
   <depend>tf2_ros</depend>
   <exec_depend>python3-rospkg</exec_depend>
   <exec_depend>python3-yaml</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-scipy</exec_depend>
   <exec_depend>rviz</exec_depend>
   <exec_depend>pointcloud_to_laserscan</exec_depend>
+  <exec_depend>costmap_2d</exec_depend>
+  <!-- Hardware builds enable NEUPAN_BUILD_LIVOX_FILTER and explicitly locate
+       the existing ws_livox message package; core/simulation builds keep it off. -->
   <depend>eigen</depend>
   <depend>yaml-cpp</depend>
   <test_depend>gtest</test_depend>

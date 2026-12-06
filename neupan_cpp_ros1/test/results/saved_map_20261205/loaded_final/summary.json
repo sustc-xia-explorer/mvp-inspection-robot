@@ -1,0 +1,27 @@
+{
+  "passed": true,
+  "hardware_started": false,
+  "phase": "load",
+  "loaded_grid_matches": true,
+  "loaded_3d_points": 2438,
+  "pre_initialization_stops": true,
+  "initial_pose_error": 5.551115123125783e-16,
+  "arrived": true,
+  "travel_seconds": 63.096545528000206,
+  "final_pose": [
+    2.508489914921254,
+    -0.06463180874205672,
+    1.7014898828524383
+  ],
+  "goal_error": 0.06518703365424698,
+  "collision_count": 0,
+  "min_true_clearance": 0.6311661162209957,
+  "enabled_pose_edit_stops": true,
+  "old_goal_not_resumed": true,
+  "odometry_loss_stops": true,
+  "odometry_return_requires_new_pose": true,
+  "localizer_loss_stops": true,
+  "qp_failed_cycles": 0,
+  "planner_mean_ms": 26.012212662015504,
+  "physical_command_topics": []
+}

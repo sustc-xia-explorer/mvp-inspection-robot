@@ -32,6 +32,10 @@ Visualization Manager:
       Enabled: true
       Marker Topic: /neupan_sim/obstacles
     - Class: rviz/MarkerArray
+      Name: Live obstacles (clicked)
+      Enabled: true
+      Marker Topic: /neupan_sim/live_obstacles
+    - Class: rviz/MarkerArray
       Name: FW-mini and status
       Enabled: true
       Marker Topic: /neupan_sim/vehicle
@@ -85,6 +89,9 @@ Visualization Manager:
       Topic: /neupan_sim/initialpose
     - Class: rviz/SetGoal
       Topic: /neupan_sim/goal
+    - Class: rviz/PublishPoint
+      Single click: true
+      Topic: /neupan_sim/clicked_point
     - Class: rviz/Measure
   Views:
     Current:

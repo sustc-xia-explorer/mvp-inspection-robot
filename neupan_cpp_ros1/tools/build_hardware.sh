@@ -4,6 +4,11 @@ set -euo pipefail
 pkg="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 driver_ws="${NEUPAN_DRIVER_WS:-$HOME/work/mvp_ws}"
 driver_setup="${NEUPAN_DRIVER_SETUP:-$driver_ws/devel/setup.bash}"
+livox_ws="${NEUPAN_LIVOX_WS:-$HOME/work/ws_livox}"
+export NEUPAN_LIVOX_CMAKE_DIR="${NEUPAN_LIVOX_CMAKE_DIR:-$livox_ws/devel/share/livox_ros_driver2/cmake}"
+[[ -f "$NEUPAN_LIVOX_CMAKE_DIR/livox_ros_driver2Config.cmake" ]] || {
+  echo "Missing existing Livox message package: $NEUPAN_LIVOX_CMAKE_DIR" >&2; exit 1;
+}
 [[ -f "$driver_setup" ]] || { echo "Missing driver setup: $driver_setup. Build yhs_can_msgs/yhs_can_control first." >&2; exit 1; }
 set +u
 source "$driver_setup"

@@ -1,0 +1,50 @@
+{
+  "passed": true,
+  "hardware_started": false,
+  "motion_enabled": false,
+  "seconds": 10,
+  "counts": {
+    "/scan": 100,
+    "/livox/lidar_local": 100,
+    "/neupan/obstacle_cloud": 100,
+    "/neupan/livox_filter_diagnostics": 39
+  },
+  "rates_hz": {
+    "/scan": 10.00043250860482,
+    "/livox/lidar_local": 9.984948287535682,
+    "/neupan/obstacle_cloud": 10.013276799928967,
+    "/neupan/livox_filter_diagnostics": 3.917673809972541
+  },
+  "minimum_cloud_clearance_m": 0.20002464128019434,
+  "minimum_scan_clearance_m": 0.6016642821931544,
+  "lio_points_min_max": [
+    15148,
+    15802
+  ],
+  "filter_diagnostics": [
+    {
+      "message": "ground fit unavailable; retaining points",
+      "values": {
+        "raw_points": "19968",
+        "accepted_points": "15301",
+        "invalid_rejected": "0",
+        "lio_points": "15461",
+        "ground_rejected": "0",
+        "ground_fit_valid": "0",
+        "obstacle_near_rejected": "160",
+        "ground_z0": "0.000000",
+        "ground_slope_x": "0.000000",
+        "ground_slope_y": "0.000000",
+        "obstacle_min_clearance": "0.200000",
+        "tag_rejected": "0",
+        "sensor_min_rejected": "3424",
+        "far_rejected": "970",
+        "self_rejected": "113",
+        "raw_within_sensor_0.5m": "3572",
+        "accepted_within_sensor_0.5m": "35"
+      }
+    }
+  ],
+  "run_manifest": "/home/xxz/neupan_hardware_results/near_filter_stop40_20261125/live_runs/startup_20261125_025913_13171/run.json",
+  "protected_unchanged": true
+}

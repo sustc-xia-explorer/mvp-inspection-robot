@@ -1,0 +1,69 @@
+{
+  "hardware_started": false,
+  "tf_lag_seconds": 0.002,
+  "passed": false,
+  "delayed_tf": {
+    "samples": 25,
+    "emergency_true": 25,
+    "emergency_messages": 25,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "scan_loss": {
+    "samples": 6,
+    "emergency_true": 6,
+    "emergency_messages": 6,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "recovery": {
+    "samples": 8,
+    "emergency_true": 8,
+    "emergency_messages": 8,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "real_obstacle": {
+    "samples": 6,
+    "emergency_true": 6,
+    "emergency_messages": 6,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "recovery_2": {
+    "samples": 6,
+    "emergency_true": 6,
+    "emergency_messages": 6,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "tf_loss": {
+    "samples": 6,
+    "emergency_true": 6,
+    "emergency_messages": 6,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "future_scan": {
+    "samples": 5,
+    "emergency_true": 5,
+    "emergency_messages": 5,
+    "max_abs_v": 0.0,
+    "last_v": 0.0,
+    "last_w": 0.0,
+    "diagnostic": null
+  },
+  "physical_command_topics": []
+}

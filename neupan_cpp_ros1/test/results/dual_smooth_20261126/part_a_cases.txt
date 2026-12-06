@@ -1,0 +1,1 @@
+bar_auto_180,bar_retarget_moving,bar_wrap_below,bar_wrap_above,hard_90_open,hard_90_double,short_acute_zigzag,hard_90_walled,random_1103,random_2207,random_3301,random_4409,random_5519,random_6619,random_7103,random_8209

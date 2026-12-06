@@ -1,0 +1,201 @@
+{
+  "passed": true,
+  "error": null,
+  "kinematics": "dual_ackermann",
+  "goal": [
+    0.0,
+    1.5
+  ],
+  "travel_wall_seconds": 81.01931855000021,
+  "final_pose": [
+    0.00017335495067548614,
+    1.5247129254412761
+  ],
+  "diagnostic_cycles": 798,
+  "solver_failed_cycles": 0,
+  "planner_average_ms": 27.47171444360902,
+  "planner_p95_ms": 38.8521916,
+  "planner_max_ms": 58.447366,
+  "budget_100ms_misses": 0,
+  "private_ros_master": "http://127.0.0.1:46555",
+  "hardware_started": false,
+  "world": {
+    "collision_count": 0,
+    "min_true_clearance": 2.126509810506472,
+    "goals": [
+      {
+        "goal": [
+          0.0,
+          1.5
+        ],
+        "wall_seconds": 0.12098539899989191,
+        "status": "arrived",
+        "final_pose": [
+          0.00016844180352942724,
+          1.5240239461566374,
+          1.5636653956084738
+        ],
+        "goal_error": 0.024024536656888695,
+        "arrived_wall_seconds": 81.11161610399995
+      }
+    ],
+    "final_pose": [
+      0.00017335495067548614,
+      1.5247129254412761,
+      1.5636653956084738
+    ],
+    "arrived": true,
+    "max_normal_acceleration": 0.13202583420006728,
+    "max_normal_angular_acceleration": 0.30004719599992447,
+    "kinematics": "dual_ackermann",
+    "note": "Ideal kinematic plant. Collision is latched and requires a pose reset."
+  },
+  "published_topics": [
+    [
+      "/rosout_agg",
+      [
+        "/rosout"
+      ]
+    ],
+    [
+      "/rosout",
+      [
+        "/fourws_ipc_regression_6661_1795442569960",
+        "/neupan_sim/planner",
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/goal",
+      [
+        "/fourws_ipc_regression_6661_1795442569960"
+      ]
+    ],
+    [
+      "/neupan_sim/cmd_vel",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_plan",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_ref_state",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_initial_path",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/dune_points",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/nrmp_points",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/planner_robot",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/neupan_arrive",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/diagnostics",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/neupan_sim/emergency_stop",
+      [
+        "/neupan_sim/planner"
+      ]
+    ],
+    [
+      "/tf",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/tf_static",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/applied_cmd_vel",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/rotation_clearance",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/scan",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/map",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/obstacles",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/vehicle",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/initial_path",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/actual_path",
+      [
+        "/neupan_sim/world"
+      ]
+    ],
+    [
+      "/neupan_sim/odom",
+      [
+        "/neupan_sim/world"
+      ]
+    ]
+  ]
+}

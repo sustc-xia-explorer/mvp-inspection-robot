@@ -104,6 +104,13 @@ def main():
         while pulse.poll() is None and time.monotonic()<deadline:advance(.04)
         if pulse.poll() is None:pulse.kill();pulse.wait();raise RuntimeError('probe did not finish')
         assert pulse.returncode==0;advance(.1);stopped()
+        pulse=subprocess.Popen([sys.executable,str(root/'tools/probe_fw_translation.py'),
+            '--vy','-0.05','--seconds','0.5','--settle','2.5','--max-test-speed','0.05',
+            '--bridge',ns+'/bridge','--topic',ns+'/test_cmd'],stdout=log,stderr=log)
+        deadline=time.monotonic()+7
+        while pulse.poll() is None and time.monotonic()<deadline:advance(.04)
+        if pulse.poll() is None:pulse.kill();pulse.wait();raise RuntimeError('settling probe did not finish')
+        assert pulse.returncode==0;advance(.1);stopped()
         os.killpg(process.pid,signal.SIGINT);process.wait(timeout=5)
         with next(args.output.glob('bridge_*/commands.csv')).open() as stream:trace=list(csv.DictReader(stream))
         normal=[r for r in trace if r['stop_override']=='False']
@@ -115,6 +122,7 @@ def main():
             command_loss_latched_stop=True,ctrl_loss_latched_stop=True,io_loss_latched_stop=True,
             chassis_estop=True,manual_override_stop=True,gear_mismatch_rejected=True,measured_angular_units='rad/s',
             low_speed_probe=True,
+            fixed_speed_settling_probe=True,
             multiple_command_publishers_rejected=True,
             max_normal_speed_rate=rate,max_normal_direction_rate=direction,
             note='Mock chassis messages only. Gear 7 is an isolated serialization test value, not a firmware recommendation.')

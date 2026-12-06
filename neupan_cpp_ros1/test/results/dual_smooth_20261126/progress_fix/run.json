@@ -1,0 +1,6 @@
+{
+  "vehicle_connected": false,
+  "binary_sha256": "02a713da0759f00fa4ad0a6a6a6dd791a1fcc00a8a7de524636b21af36cf5508",
+  "config_sha256": "dfe647b308c602d609e51b99665ca42a434b51e93d10ab4e6bc4731d3e728141",
+  "cases": "ipc_goal_006,ipc_goal_007,hard_90_open,hard_90_double,open_side,open_rear,hard_90_walled,short_acute_zigzag"
+}

@@ -1,0 +1,49 @@
+{
+  "passed": true,
+  "private_master": "http://127.0.0.1:34219",
+  "hardware_started": false,
+  "cases": [
+    {
+      "name": "jumping_single_return",
+      "passed": true,
+      "samples": 21,
+      "wait_cycles": 0
+    },
+    {
+      "name": "supported_single_scan_beam_pole",
+      "passed": true,
+      "spatial_confirmed": 91,
+      "pole_supported_beams": 1
+    },
+    {
+      "name": "removed_obstacle_rejoins_without_new_goal",
+      "passed": true,
+      "strategies": [
+        "none",
+        "original_quintic"
+      ]
+    },
+    {
+      "name": "stable_isolated_low_obstacle",
+      "passed": true,
+      "temporal_confirmed": 1
+    },
+    {
+      "name": "repeated_sensor_low_confidence_not_promoted_by_persistence",
+      "passed": true,
+      "localization_keeps_original_tag": true
+    },
+    {
+      "name": "single_close_return_stops",
+      "passed": true,
+      "hard_stop_cycles": 8
+    },
+    {
+      "name": "missing_updated_bridge_preserves_legacy_emergency",
+      "passed": true
+    }
+  ],
+  "diagnostic_samples": 87,
+  "cloud_samples": 103,
+  "scan_samples": 103
+}

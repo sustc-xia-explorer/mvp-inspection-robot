@@ -1,0 +1,202 @@
+{
+  "status": "initial_calibration_from_static_imu_ground_and_mount_assumptions",
+  "date": "2026-11-21",
+  "base_frame_definition": "vehicle XY footprint center projected to local floor; X forward Y left Z up",
+  "samples": 1000,
+  "assumptions": {
+    "lidar_x_forward_confirmed_by_user": true,
+    "lidar_y_left_confirmed_by_user": true,
+    "lidar_front_housing_flush_with_vehicle_front_edge": true,
+    "lidar_centered_laterally": true,
+    "vehicle_length_m": 0.495,
+    "lidar_housing_x_length_m": 0.065,
+    "imu_origin_height_m_rounded_from_ground_fit": 0.3
+  },
+  "internal_lidar_to_imu": {
+    "rotation": [
+      [
+        1.0,
+        0.0,
+        0.0
+      ],
+      [
+        0.0,
+        1.0,
+        0.0
+      ],
+      [
+        0.0,
+        0.0,
+        1.0
+      ]
+    ],
+    "translation": [
+      -0.011,
+      -0.02329,
+      0.04412
+    ]
+  },
+  "base_to_lidar": {
+    "translation": [
+      0.215,
+      0.0,
+      0.34385846778644136
+    ],
+    "quaternion_xyzw": [
+      0.009314536460839793,
+      0.00846601030151058,
+      -7.886320942769496e-05,
+      0.9999207767921859
+    ]
+  },
+  "base_to_imu": {
+    "translation": [
+      0.2252588526172394,
+      0.024107866898658764,
+      0.3
+    ],
+    "quaternion_xyzw": [
+      0.009314536460839793,
+      0.00846601030151058,
+      -7.886320942769496e-05,
+      0.9999207767921859
+    ]
+  },
+  "body_to_base_link": {
+    "translation": [
+      -0.2201469152081832,
+      -0.029762614814074016,
+      -0.3032692902563474
+    ],
+    "quaternion_xyzw": [
+      -0.009314536460839793,
+      -0.00846601030151058,
+      7.886320942769496e-05,
+      0.9999207767921859
+    ]
+  },
+  "map_to_camera_init": {
+    "translation": [
+      0.2252588526172394,
+      0.024107866898658764,
+      0.3
+    ],
+    "quaternion_xyzw": [
+      0.009314536460839793,
+      0.00846601030151058,
+      -7.886320942769496e-05,
+      0.9999207767921859
+    ]
+  },
+  "roll_pitch_yaw_degrees": [
+    1.0674209474102223,
+    0.9701870002701866,
+    0.0
+  ],
+  "ground_fit": {
+    "normal_in_gravity_aligned_imu": [
+      0.01001797687455568,
+      0.0024033872453273313,
+      0.9999469305263604
+    ],
+    "plane_offset": 0.2999895785758731,
+    "height_at_imu_origin_m": 0.3000054997098317,
+    "inliers": 950,
+    "candidate_points": 1939,
+    "inlier_fraction": 0.48994326972666324,
+    "rms_m": 0.006464842682814464,
+    "xy_min": [
+      1.7679022389731656,
+      -5.04528637620197
+    ],
+    "xy_max": [
+      6.722822413764041,
+      3.640168673261523
+    ],
+    "normal_tilt_from_gravity_degrees": 0.5902852632583458
+  },
+  "not_survey_grade": true,
+  "imu_measurement": {
+    "time": "2026-11-21 14:25:54 +0800",
+    "mean_acceleration": [
+      -0.016828243374824525,
+      0.01851196077466011,
+      0.9935485270619392
+    ],
+    "std_acceleration": [
+      0.0014625967262755636,
+      0.0026936916619376256,
+      0.013327896932800716
+    ],
+    "acceleration_norm": 0.9938634504265431,
+    "normalized_up_imu": [
+      -0.016932148342513484,
+      0.018626261753277282,
+      0.9996831321601889
+    ]
+  },
+  "measurement_files_sha256": {
+    "summary.json": "ede2af9fa653691b6aa0fc80067639d8fd4e26e5b4ef9a4986bcf11df29bc245",
+    "raw_data.npz": "f7e312a525a5b5c30f6f1f8a7f7702262167d20af628d639da51df872ea1e7a3"
+  },
+  "sources": {
+    "fw_mini_user_manual": "FW-mini用户使用手册V1.0.3.pdf, length 495 mm",
+    "livox_user_manual": "https://terra-1-g.djicdn.com/65c028cd298f4669a7f0e40e50ba1131/Mid-360S/UM/20260601/Livox_Mid-360s_User_Manual_en.pdf"
+  },
+  "limitations": [
+    "No precision ruler measurement of mounting translation; front housing flush and lateral centering are assumptions.",
+    "Yaw is from user-confirmed physical axis direction, not observed by static IMU.",
+    "Ground plane differs from gravity by 0.59 degree; height is a rounded initial estimate.",
+    "FAST-LIO and scan software near-range filters remain unchanged."
+  ],
+  "perception_only_live_check": {
+    "measurement_duration_s": 10.016209327994147,
+    "imu_samples": 2004,
+    "mean_acceleration": [
+      -0.016895604258525872,
+      0.01854207047713017,
+      0.9936403049799258
+    ],
+    "map->base_link": {
+      "translation": [
+        0.007872148301053428,
+        -0.026290166873541018,
+        0.011317235615956822
+      ],
+      "quaternion_xyzw": [
+        -0.004497755677748438,
+        0.006368311604379777,
+        0.0006154646746918168,
+        0.9999694179364443
+      ],
+      "rpy_degrees": [
+        -0.5149886746124968,
+        0.7300694062858095,
+        0.06724811570530188
+      ],
+      "stamp": 1795243463.0247889
+    },
+    "scan_hz": 9.999645178313068,
+    "cloud_hz": 9.999645178313068,
+    "scan_frame": "base_link",
+    "cloud_frame": "body",
+    "scan_finite_bins": 341,
+    "scan_min_range": 0.501036524772644,
+    "height_crop_points": 1485,
+    "forward_height_crop_points": 267,
+    "near_ground_median_z_m": -0.022559147066355117,
+    "pcd_save_enabled": false,
+    "unexpected_vehicle_nodes": [],
+    "checks": {
+      "no_vehicle_control": true,
+      "saved_pcd_untouched": true,
+      "scan_fresh": true,
+      "body_cloud": true,
+      "base_scan": true,
+      "initial_base_level": true,
+      "initial_base_height": true,
+      "scan_has_points": true
+    },
+    "not_navigation_or_obstacle_avoidance_validation": true
+  }
+}

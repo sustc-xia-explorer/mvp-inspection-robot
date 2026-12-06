@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""ROS1 body Twist -> FW-mini XY control; does not issue motor-enable writes."""
+"""ROS1 Twist -> FW-mini control; default gear 6, no motor-enable writes."""
 import csv
 import hashlib
 import json
@@ -11,6 +11,7 @@ import time
 import yaml
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hardware_command_guard import HardwareCommandGuard, ChassisHealth, driver_fields
+from dual_ackermann_hardware import RotationLease
 
 
 def main():
@@ -22,16 +23,26 @@ def main():
     from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
     from yhs_can_msgs.msg import ctrl_cmd, ctrl_fb, io_fb
     rospy.init_node('fw_mini_bridge')
-    config_path=Path(rospy.get_param('~config_file')).expanduser()
+    config_path=Path(rospy.get_param('~config_file',str(Path(__file__).resolve().parents[1]/'config/fw_mini_dual_ackermann.yaml'))).expanduser()
     cfg=yaml.safe_load(config_path.read_text());model=cfg['robot']['kinematics']
-    gear=rospy.get_param('~ctrl_gear')  # required, never inferred from RC mode
+    gear=rospy.get_param('~ctrl_gear',6)  # confirmed dual-Ackermann firmware gear
     driver_fields((0.,0.),gear,model)
     rospy.set_param('~command_topic_resolved',rospy.resolve_name('cmd_vel'))
     hz=float(rospy.get_param('~publish_rate',50.))
     if not math.isfinite(hz) or not 50 <= hz <= 200:raise ValueError('publish_rate must be in [50,200]')
     timeout=float(rospy.get_param('~command_timeout',.3))
-    cap=float(rospy.get_param('~speed_limit',min(.05,cfg['robot']['max_speed'][0])))
-    guard=HardwareCommandGuard(cfg['robot'],timeout,cap)
+    cap=float(rospy.get_param('~speed_limit',cfg['robot']['max_speed'][0]))
+    robot=dict(cfg['robot'])
+    if model=='dual_ackermann':robot['dual_ackermann']=cfg['dual_ackermann']
+    proximity_topic=rospy.get_param('~proximity_stop_topic','')
+    capability_topic=rospy.get_param('~proximity_capability_topic','')
+    if bool(proximity_topic)!=bool(capability_topic):raise ValueError('both proximity topics are required')
+    proximity_required=model=='dual_ackermann' and bool(proximity_topic)
+    guard=HardwareCommandGuard(robot,timeout,cap,proximity_required=proximity_required)
+    rotation=RotationLease(float(rospy.get_param('~rotation_permission_seconds',20.)))
+    rotation_known=False
+    rospy.set_param('~kinematics',model)
+    rospy.set_param('~profile',cfg.get('profile','legacy'))
     health=ChassisHealth(float(rospy.get_param('~feedback_timeout',.3)),
         bool(rospy.get_param('~require_chassis_feedback',True)),bool(rospy.get_param('~require_io_feedback',True)))
     base=rospy.get_param('~base_frame','base_link');lock=threading.RLock();software_stop=False
@@ -41,9 +52,11 @@ def main():
     (output/'run.json').write_text(json.dumps(dict(kinematics=model,gear=gear,publish_rate=hz,
         config_sha256=hashlib.sha256(config_path.read_bytes()).hexdigest(),speed_limit_mps=cap,
         command_timeout=timeout,feedback_timeout=health.timeout,
+        proximity_stop_topic=proximity_topic,proximity_required=proximity_required,
         protocol='body vx m/s, body wz deg/s, body vy m/s; wz=0 for omni',
         applied_feedback='guarded command, not measured velocity',
-        measured_feedback='chassis ctrl_fb, wz converted to rad/s; receipt timestamp'),indent=2)+'\n')
+        measured_feedback='chassis ctrl_fb, wz converted to rad/s; receipt timestamp',
+        rotation_permission_seconds=rotation.seconds, hardware_actuator_simulated=False),indent=2)+'\n')
     stream=(output/'commands.csv').open('w',newline='');writer=csv.writer(stream)
     writer.writerow(['wall_seconds','dt','target_x','target_y','target_w','command_x','command_y','command_w',
         'control_speed','control_direction_or_w','speed_change_rate','direction_or_w_change_rate',
@@ -55,6 +68,8 @@ def main():
     measured_pub=rospy.Publisher('measured_cmd_vel',TwistStamped,queue_size=1)
     enabled_pub=rospy.Publisher('bridge_enabled',Bool,queue_size=1,latch=True)
     diagnostics=rospy.Publisher('diagnostics',DiagnosticArray,queue_size=1)
+    rotation_pub=rospy.Publisher('rotation_clearance',Bool,queue_size=1)
+    capability_pub=rospy.Publisher(capability_topic,Bool,queue_size=1,latch=True) if proximity_required else None
 
     def stamped(vx,vy,wz):
         msg=TwistStamped();msg.header.stamp=rospy.Time.now();msg.header.frame_id=base
@@ -75,10 +90,19 @@ def main():
         with lock:
             software_stop=msg.data;guard.set_emergency(software_stop or health.estop)
 
+    def proximity(msg):
+        with lock:
+            # New near-obstacle evidence invalidates the operator's previous
+            # swept-space check. A released planning hold may resume rolling,
+            # but stationary rotation needs a fresh explicit permission.
+            if msg.data:rotation.revoke()
+            guard.receive_proximity(msg.data,time.monotonic())
+
     def chassis(msg):
         with lock:
             health.ctrl(msg.ctrl_fb_gear,msg.ctrl_fb_x_linear,msg.ctrl_fb_y_linear,msg.ctrl_fb_z_angular,time.monotonic())
-            if health.valid_ctrl:measured_pub.publish(stamped(*health.velocity))
+            if health.valid_ctrl and (model!='dual_ackermann' or health.gear==6):
+                measured_pub.publish(stamped(*health.velocity))
 
     def io(msg):
         with lock:
@@ -88,6 +112,10 @@ def main():
     def enable(req):
         with lock:
             problem=health.check(time.monotonic(),gear) if req.data else ''
+            if not req.data:rotation.revoke()
+            if req.data and model=='dual_ackermann' and not guard.enabled and not problem:
+                if max(abs(health.velocity[0]),abs(health.velocity[1]))>.003 or abs(health.velocity[2])>.008:
+                    problem='chassis_must_be_stopped_before_enable'
             if req.data and not problem:
                 try:
                     producers=dict(rosgraph.Master(rospy.get_name()).getSystemState()[0]).get(rospy.resolve_name('ctrl_cmd'),[])
@@ -100,6 +128,21 @@ def main():
             ok=guard.enable(req.data,time.monotonic())
             return SetBoolResponse(ok,guard.reason if ok else 'emergency active')
 
+    def allow_rotation(req):
+        with lock:
+            if not req.data:
+                rotation.revoke()
+                return SetBoolResponse(True,'rotation permission revoked')
+            problem=health.check(time.monotonic(),gear)
+            if model!='dual_ackermann':problem='not_dual_ackermann'
+            elif not guard.enabled:problem='enable_bridge_first'
+            elif guard.emergency:problem='emergency_active'
+            elif max(abs(health.velocity[0]),abs(health.velocity[1]))>.003 or abs(health.velocity[2])>.008:
+                problem='chassis_must_be_stopped'
+            if problem:return SetBoolResponse(False,problem)
+            rotation.grant(time.monotonic())
+            return SetBoolResponse(True,'operator confirmed full swept space; stationary rotation permitted for %.1fs'%rotation.seconds)
+
     def publish(command):
         msg=ctrl_cmd()
         msg.ctrl_cmd_gear,msg.ctrl_cmd_x_linear,msg.ctrl_cmd_z_angular,msg.ctrl_cmd_y_linear=driver_fields(command,gear,model)
@@ -110,7 +153,10 @@ def main():
         rospy.Subscriber('emergency_stop',Bool,emergency,queue_size=1,tcp_nodelay=True),
         rospy.Subscriber('ctrl_fb',ctrl_fb,chassis,queue_size=1,tcp_nodelay=True),
         rospy.Subscriber('io_fb',io_fb,io,queue_size=1,tcp_nodelay=True)]
+    if proximity_required:
+        subscribers.append(rospy.Subscriber(proximity_topic,Bool,proximity,queue_size=1,tcp_nodelay=True))
     service=rospy.Service('~enable',SetBool,enable)
+    rotation_service=rospy.Service('~allow_rotation',SetBool,allow_rotation)
     rospy.loginfo('FW-mini %s bridge DISABLED. Explicit gear=%d, speed cap=%.3f m/s, output=%s',model,gear,cap,output)
     started=previous=time.monotonic();last_status=0.;last_control=(0.,0.)
     try:
@@ -121,6 +167,10 @@ def main():
                 tick=time.monotonic();elapsed=tick-previous;previous=tick
                 problem=health.check(tick,gear)
                 if guard.enabled and problem:guard.stop(problem)
+                rotation_known=(model=='dual_ackermann' and rotation.valid(tick,guard.enabled,not bool(problem) and not guard.emergency,health.velocity))
+                guard.set_rotation_clearance(rotation_known)
+                rotation_pub.publish(Bool(rotation_known))
+                if capability_pub:capability_pub.publish(Bool(True))
                 before=last_control
                 applied=guard.tick(tick,elapsed if elapsed>timeout else max(1e-6,min(elapsed,1/hz)))
                 msg=publish(applied);change=guard.plant.control[1]-before[1]
@@ -139,12 +189,19 @@ def main():
                     status.message=guard.reason+('; '+problem if problem else '')
                     status.values=[KeyValue(k,str(v)) for k,v in dict(gear=gear,feedback_gear=health.gear,kinematics=model,
                         speed_limit=cap,enabled=guard.enabled,joypad_control=health.joypad_control,
-                        applied_feedback='guarded_command',output=str(output)).items()]
+                        emergency_active=guard.emergency,software_estop=software_stop,chassis_estop=health.estop,
+                        feedback_problem=problem or 'none',
+                        proximity_required=proximity_required,proximity_stop=guard.proximity_active,
+                        proximity_state_age=tick-guard.proximity_receipt if guard.proximity_receipt is not None else 'unavailable',
+                        applied_feedback='guarded_command',planner_feedback='measured_ctrl_fb' if model=='dual_ackermann' else 'guarded_command',
+                        rotation_clearance_known=rotation_known,rotation_seconds_left=max(0.,rotation.until-tick) if rotation_known else 0.,output=str(output)).items()]
                     arr=DiagnosticArray();arr.header.stamp=rospy.Time.now();arr.status=[status];diagnostics.publish(arr)
                     last_status=tick
             time.sleep(max(0.,1/hz-(time.monotonic()-tick)))
     finally:
         with lock:
+            rotation.revoke();rotation_pub.publish(Bool(False))
+            if capability_pub:capability_pub.publish(Bool(False))
             guard.stop('shutdown');publish((0.,0.));enabled_pub.publish(Bool(False))
             tick=time.monotonic();elapsed=max(1e-6,tick-previous)
             change=guard.plant.control[1]-last_control[1]

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="7" failures="0" disabled="0" errors="0" time="0.065" timestamp="2026-12-06T16:17:21.058" name="AllTests">
+  <testsuite name="ExecutionFeedback" tests="7" failures="0" disabled="0" skipped="0" errors="0" time="0.065" timestamp="2026-12-06T16:17:21.058">
+    <testcase name="TransientSignedMotionRemainsObservable" status="run" result="completed" time="0" timestamp="2026-12-06T16:17:21.058" classname="ExecutionFeedback" />
+    <testcase name="PersistentReverseAndOverspeedStillFault" status="run" result="completed" time="0" timestamp="2026-12-06T16:17:21.058" classname="ExecutionFeedback" />
+    <testcase name="GrossAndLateralExcursionsAreImmediateFaults" status="run" result="completed" time="0" timestamp="2026-12-06T16:17:21.058" classname="ExecutionFeedback" />
+    <testcase name="NoResponseDoesNotResetEveryCommandToTheFirstJerkStep" status="run" result="completed" time="0.01" timestamp="2026-12-06T16:17:21.058" classname="ExecutionFeedback" />
+    <testcase name="SignedYawTransientCannotMakeTheForwardConeInfeasible" status="run" result="completed" time="0.013" timestamp="2026-12-06T16:17:21.068" classname="ExecutionFeedback" />
+    <testcase name="SpinRampsButWaitsForActualStop" status="run" result="completed" time="0.03" timestamp="2026-12-06T16:17:21.082" classname="ExecutionFeedback" />
+    <testcase name="DisabledCommandHistoryCannotAccumulateAnEnableJump" status="run" result="completed" time="0.01" timestamp="2026-12-06T16:17:21.113" classname="ExecutionFeedback" />
+  </testsuite>
+</testsuites>

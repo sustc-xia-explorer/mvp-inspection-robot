@@ -1,0 +1,13 @@
+{
+  "passed": true,
+  "private_master": "http://127.0.0.1:60595",
+  "node_lookup": true,
+  "topic_transport": true,
+  "static_tf_checked": true,
+  "dynamic_tf_checked": true,
+  "stale_data_rejected": true,
+  "wrong_calibration_rejected": true,
+  "goal_not_required": true,
+  "can_driver_started": false,
+  "vehicle_bridge_started": false
+}

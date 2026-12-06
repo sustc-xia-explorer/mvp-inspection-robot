@@ -1,0 +1,47 @@
+{
+  "passed": false,
+  "error": "Simulation roslaunch exited",
+  "kinematics": "dual_ackermann",
+  "goal": [
+    4.25,
+    -0.65
+  ],
+  "travel_wall_seconds": 232.28302241200026,
+  "final_pose": [
+    -3.355248414190125,
+    -1.019494717234702
+  ],
+  "diagnostic_cycles": 2302,
+  "solver_failed_cycles": 6,
+  "planner_average_ms": 17.243748104691573,
+  "planner_p95_ms": 28.487183449999993,
+  "planner_max_ms": 119.725971,
+  "budget_100ms_misses": 1,
+  "private_ros_master": "http://127.0.0.1:55107",
+  "hardware_started": false,
+  "world": {
+    "collision_count": 0,
+    "min_true_clearance": 0.07561317086227021,
+    "goals": [
+      {
+        "goal": [
+          4.25,
+          -0.65
+        ],
+        "wall_seconds": 0.04122680099999343,
+        "status": "tracking"
+      }
+    ],
+    "final_pose": [
+      -3.355248414190125,
+      -1.019494717234702,
+      -1.0283781722363847
+    ],
+    "arrived": false,
+    "max_normal_acceleration": 0.06618177779855598,
+    "max_normal_angular_acceleration": 0.3000221699992376,
+    "kinematics": "dual_ackermann",
+    "note": "Ideal kinematic plant. Collision is latched and requires a pose reset."
+  },
+  "published_topics": null
+}

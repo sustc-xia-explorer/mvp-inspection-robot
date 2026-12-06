@@ -22,15 +22,23 @@ def control_difference(current, previous, robot):
 class PlanarPlant:
     def __init__(self, robot):
         self.model = robot['kinematics']
-        if self.model not in ('diff', 'omni'):
-            raise ValueError('kinematics must be diff or omni')
+        if self.model not in ('diff', 'omni', 'dual_ackermann'):
+            raise ValueError('kinematics must be diff, omni or dual_ackermann')
         self.robot = robot
         self.control = (0., 0.)
+        self.dual=None
+        if self.model=='dual_ackermann':
+            from dual_ackermann_plant import DualAckermannPlant
+            self.dual=DualAckermannPlant(robot)
 
     def reset(self):
         self.control = (0., 0.)
+        if self.dual:self.dual.reset()
 
     def apply(self, action, yaw, dt, emergency=False):
+        if self.dual:
+            self.control=self.dual.apply(action,yaw,dt,emergency)
+            return self.control
         if emergency:
             self.control = (0., self.control[1] if self.model == 'omni' else 0.)
             return (0., 0.)

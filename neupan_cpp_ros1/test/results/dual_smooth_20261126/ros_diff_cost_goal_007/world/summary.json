@@ -1,0 +1,31 @@
+{
+  "collision_count": 0,
+  "min_true_clearance": 0.2532392944478329,
+  "goals": [
+    {
+      "goal": [
+        -1.1745659112930298,
+        -0.6898475289344788
+      ],
+      "wall_seconds": 0.1010391529998742,
+      "status": "arrived",
+      "final_pose": [
+        -1.182907670232433,
+        -0.6902675669259495,
+        9.45943238450335
+      ],
+      "goal_error": 0.008352327467083224,
+      "arrived_wall_seconds": 53.1829866449998
+    }
+  ],
+  "final_pose": [
+    -1.183558743052117,
+    -0.690290138515674,
+    9.45943238450335
+  ],
+  "arrived": true,
+  "max_normal_acceleration": 0.14167259580080993,
+  "max_normal_angular_acceleration": 0.3324802799979815,
+  "kinematics": "dual_ackermann",
+  "note": "Ideal kinematic plant. Collision is latched and requires a pose reset."
+}

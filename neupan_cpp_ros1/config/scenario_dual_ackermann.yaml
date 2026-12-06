@@ -1,0 +1,22 @@
+map_file: maps/corridor_fw_mini.yaml
+initial_pose: [-4.0, 0.0, 0.0]
+default_goal: [4.25, -0.65]  # original omni goal lies inside the all-yaw circular margin
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset: [0.225, 0.0, 0.0]
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 181
+  rate: 10.0
+  range_min: 0.05
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.35
+  path_spacing: 0.04

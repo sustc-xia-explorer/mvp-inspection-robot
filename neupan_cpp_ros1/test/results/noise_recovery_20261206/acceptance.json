@@ -1,0 +1,18 @@
+{
+  "cases": 16,
+  "accepted": 16,
+  "arrivals": 14,
+  "intentional_stop_cases": 2,
+  "failed_qp": 0,
+  "collision_stops": 0,
+  "minimum_clearance": 0.34540082493759455,
+  "navigation_planner_mean_ms": 17.064944339729923,
+  "navigation_planner_p95_ms": 23.166071,
+  "navigation_planner_max_ms": 60.291449,
+  "unit_tests": 62,
+  "unit_failures": 0,
+  "ros_cases_passed": 5,
+  "config_changed": false,
+  "global_astar_added": false,
+  "physical_hardware_started": false
+}

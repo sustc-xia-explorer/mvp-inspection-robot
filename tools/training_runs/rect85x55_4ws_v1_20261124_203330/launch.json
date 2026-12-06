@@ -1,0 +1,25 @@
+{
+  "pid": 7183,
+  "command": [
+    "/home/xiapilang/NeuPAN/.venv/bin/python",
+    "-u",
+    "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/train_fw_mini.py",
+    "--config",
+    "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/config/rect85x55_dune_train.yaml",
+    "--threads",
+    "2",
+    "--seed",
+    "42",
+    "--run-info",
+    "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/training_runs/rect85x55_4ws_v1_20261124_203330/status.json",
+    "--export"
+  ],
+  "log": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/training_runs/rect85x55_4ws_v1_20261124_203330/train.log",
+  "status": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/training_runs/rect85x55_4ws_v1_20261124_203330/status.json",
+  "detached": true,
+  "requested_epochs": 5000,
+  "data_size": 100000,
+  "threads": 2,
+  "model_name": "rect85x55_4ws_v1",
+  "hardware_deployment": false
+}

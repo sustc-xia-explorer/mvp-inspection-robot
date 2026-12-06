@@ -1,0 +1,19 @@
+<launch>
+  <!-- Navigation does not need the unbounded all-frame PCD accumulator.
+       Keep the sensor workspace's calibration and density settings. -->
+  <arg name="save_pcd" default="false" />
+  <!-- GNU OpenMP workers sleep between parallel regions instead of spinning.
+       This context applies only to nodes in the included FAST-LIO launch. -->
+  <env name="OMP_WAIT_POLICY" value="PASSIVE" />
+  <env name="GOMP_SPINCOUNT" value="0" />
+  <include file="$(find fast_lio)/launch/mapping_mid360.launch">
+    <arg name="rviz" value="false" />
+  </include>
+  <!-- Parent overrides are loaded after the included sensor configuration. -->
+  <param name="/pcd_save/pcd_save_en" type="bool" value="$(arg save_pcd)" />
+  <!-- Localization receives the same finite, self-filtered <=8 m raw points.
+       Near-obstacle cloud is published independently of scan matching. -->
+  <param name="/common/lid_topic" value="/livox/lidar_local" />
+  <param name="/preprocess/blind" value="0.05" />
+  <param name="/mapping/det_range" value="8.0" />
+</launch>

@@ -1,0 +1,79 @@
+{
+  "name": "front_center",
+  "expected_arrival": true,
+  "arrived": true,
+  "passed": true,
+  "collision_threshold": 0.3,
+  "min_true_clearance": 0.4255282546141162,
+  "goal_error": 0.06914806090810043,
+  "sim_seconds": 31.6,
+  "collision_stop_cycles": 0,
+  "failed_qp": 0,
+  "longest_low_speed": 0.0,
+  "local_replans": 3,
+  "local_wait_cycles": 0,
+  "max_v": 0.1684614638504596,
+  "max_w": 0.1893057020860828,
+  "planner_mean_ms": 17.11176451419558,
+  "planner_p95_ms": 22.9700606,
+  "planner_max_ms": 44.41677,
+  "elapsed_seconds": 6.4427024509996045,
+  "global_path": [
+    [
+      0.0,
+      0.0
+    ],
+    [
+      4.0,
+      0.0
+    ]
+  ],
+  "global_path_sha256": "64ada0b30b3270e05934c14c4ed9e66d8e79db349e5422cbad7ee161c114fadb",
+  "global_path_unchanged": true,
+  "obstacle_circles": [
+    [
+      2.0,
+      0.0,
+      0.2
+    ]
+  ],
+  "walls": [
+    [
+      -2.0,
+      -3.0,
+      7.0,
+      -3.0
+    ],
+    [
+      7.0,
+      -3.0,
+      7.0,
+      3.0
+    ],
+    [
+      7.0,
+      3.0,
+      -2.0,
+      3.0
+    ],
+    [
+      -2.0,
+      3.0,
+      -2.0,
+      -3.0
+    ]
+  ],
+  "source_config": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/config/fw_mini_dual_ackermann.yaml",
+  "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+  "case": {
+    "name": "front_center",
+    "circles": [
+      [
+        2.0,
+        0.0,
+        0.2
+      ]
+    ]
+  },
+  "clearance_source": "analytic_obstacle_surface"
+}

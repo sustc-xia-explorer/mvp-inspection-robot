@@ -1,0 +1,12 @@
+{
+  "checked_at": "2026-11-25",
+  "lidar_ip_before": "192.168.1.188",
+  "lidar_ip_after": "192.168.1.124",
+  "host_ip": "192.168.1.125",
+  "sdk_discovered_serial": "ARMCP7E0031024",
+  "sdk_discovered_handle": 2080483520,
+  "configuration": "/home/xxz/work/ws_livox/src/livox_ros_driver2/config/MID360s_config.json",
+  "backup": "/home/xxz/neupan_hardware_results/livox_ip_fix_20261125",
+  "tf_changed": false,
+  "chassis_started": false
+}

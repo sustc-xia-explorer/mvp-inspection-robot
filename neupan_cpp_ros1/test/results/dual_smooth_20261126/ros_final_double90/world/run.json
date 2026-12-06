@@ -1,0 +1,10 @@
+{
+  "backend": "ros_rviz",
+  "kinematics": "dual_ackermann",
+  "model": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/models/fw_mini.bin",
+  "model_sha256": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+  "config_sha256": "d35cc5a7e6edd1bfa8ca3b2058b52b2cf1b886fea39c41359157356b99a19c12",
+  "scenario_file": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/test/results/dual_smooth_20261126/final_core/maps/hard_90_double_scenario.yaml",
+  "output": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/test/results/dual_smooth_20261126/ros_final_double90/world",
+  "command_topic": "/neupan_sim/cmd_vel"
+}

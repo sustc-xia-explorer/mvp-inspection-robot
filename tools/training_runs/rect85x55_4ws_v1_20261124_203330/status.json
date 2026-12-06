@@ -1,0 +1,61 @@
+{
+  "state": "complete",
+  "pid": 7183,
+  "config": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/neupan_cpp_ros1/config/rect85x55_dune_train.yaml",
+  "config_sha256": "f6b3e0f67513fa9bd9939a04b67442eb3824d33bed0be992cea4251cb1931a63",
+  "output": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/model/rect85x55_4ws_v1",
+  "model_name": "rect85x55_4ws_v1",
+  "threads": 2,
+  "seed": 42,
+  "started": "2026-11-24T20:35:43.504762+08:00",
+  "vehicle_metadata": {
+    "name": "rect85x55_4ws_v1",
+    "units": "metres",
+    "length": 0.85,
+    "width": 0.55,
+    "height": 0.87,
+    "front_track_width": 0.46,
+    "rear_track_width": 0.49,
+    "axle_distance": 0.42,
+    "footprint_reference": "rectangle_center",
+    "training_scope": "DUNE geometry only; asymmetric front/rear track runtime kinematics are not adapted"
+  },
+  "stage": "complete",
+  "torch_version": "2.14.1+cpu",
+  "device": "cpu",
+  "robot_G": [
+    [
+      0.0,
+      -0.8500000238418579
+    ],
+    [
+      0.550000011920929,
+      -0.0
+    ],
+    [
+      0.0,
+      0.8500000238418579
+    ],
+    [
+      -0.550000011920929,
+      -0.0
+    ]
+  ],
+  "robot_h": [
+    [
+      0.23375000059604645
+    ],
+    [
+      0.23375000059604645
+    ],
+    [
+      0.23375000059604645
+    ],
+    [
+      0.23375000059604645
+    ]
+  ],
+  "checkpoint": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/model/rect85x55_4ws_v1/model_5000.pth",
+  "exported_model": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/model/rect85x55_4ws_v1/rect85x55_4ws_v1.bin",
+  "exported_model_sha256": "abb09bf342f6b4cf4b053e59838032ba7911501e06cc40b5f92212b776a24284"
+}

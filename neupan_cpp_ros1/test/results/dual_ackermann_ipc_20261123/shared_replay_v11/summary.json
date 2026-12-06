@@ -1,0 +1,45 @@
+{
+  "order": [
+    [
+      "dual_ackermann",
+      "omni_v2",
+      "diff_balanced"
+    ],
+    [
+      "omni_v2",
+      "diff_balanced",
+      "dual_ackermann"
+    ],
+    [
+      "omni_v2",
+      "dual_ackermann",
+      "diff_balanced"
+    ]
+  ],
+  "profiles": {
+    "dual_ackermann": {
+      "samples": 270,
+      "average_ms": 22.793069185185185,
+      "p95_ms": 23.3674663,
+      "max_ms": 23.935894,
+      "failed": 0,
+      "stops": 0
+    },
+    "omni_v2": {
+      "samples": 270,
+      "average_ms": 22.49366351481482,
+      "p95_ms": 23.063121950000003,
+      "max_ms": 23.766633,
+      "failed": 0,
+      "stops": 0
+    },
+    "diff_balanced": {
+      "samples": 270,
+      "average_ms": 22.459153848148148,
+      "p95_ms": 23.054259100000003,
+      "max_ms": 23.640838,
+      "failed": 0,
+      "stops": 0
+    }
+  }
+}

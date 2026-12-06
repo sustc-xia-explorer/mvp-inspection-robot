@@ -1,0 +1,18 @@
+/neupan_node/applied_cmd_topic: /fw_mini/measured_cmd_vel
+/neupan_node/base_frame: base_link
+/neupan_node/config_file: /home/xxz/neupan_omni_hardware_ws/src/neupan_cpp_ros1/config/fw_mini_dual_ackermann.yaml
+/neupan_node/control_rate: 10.0
+/neupan_node/dune_checkpoint: /home/xxz/neupan_omni_hardware_ws/src/neupan_cpp_ros1/models/fw_mini.bin
+/neupan_node/feedback_angular_tolerance: 0.02
+/neupan_node/feedback_linear_tolerance: 0.003
+/neupan_node/forward_speed_limit: 0.05
+/neupan_node/lidar_frame: base_link
+/neupan_node/map_frame: map
+/neupan_node/marker_z: 1.0
+/neupan_node/pose_timeout: 0.5
+/neupan_node/rotation_clearance_topic: /fw_mini/rotation_clearance
+/neupan_node/scan_range_max: 8.0
+/neupan_node/scan_range_min: 0.02
+/neupan_node/scan_timeout: 0.5
+/neupan_node/solver_fail_grace: 0
+

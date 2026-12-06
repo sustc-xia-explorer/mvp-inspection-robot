@@ -1,0 +1,162 @@
+{
+  "frames": 25,
+  "per_frame": [
+    {
+      "valid_local_points": 13998,
+      "front_near_returns_including_ground": 216,
+      "front_near_z_003_to_010_including_ground": 118,
+      "front_near_z_010_to_100": 98
+    },
+    {
+      "valid_local_points": 13896,
+      "front_near_returns_including_ground": 340,
+      "front_near_z_003_to_010_including_ground": 195,
+      "front_near_z_010_to_100": 145
+    },
+    {
+      "valid_local_points": 13894,
+      "front_near_returns_including_ground": 212,
+      "front_near_z_003_to_010_including_ground": 112,
+      "front_near_z_010_to_100": 100
+    },
+    {
+      "valid_local_points": 13808,
+      "front_near_returns_including_ground": 203,
+      "front_near_z_003_to_010_including_ground": 110,
+      "front_near_z_010_to_100": 93
+    },
+    {
+      "valid_local_points": 13936,
+      "front_near_returns_including_ground": 218,
+      "front_near_z_003_to_010_including_ground": 124,
+      "front_near_z_010_to_100": 94
+    },
+    {
+      "valid_local_points": 13975,
+      "front_near_returns_including_ground": 279,
+      "front_near_z_003_to_010_including_ground": 161,
+      "front_near_z_010_to_100": 118
+    },
+    {
+      "valid_local_points": 13935,
+      "front_near_returns_including_ground": 252,
+      "front_near_z_003_to_010_including_ground": 132,
+      "front_near_z_010_to_100": 120
+    },
+    {
+      "valid_local_points": 13931,
+      "front_near_returns_including_ground": 196,
+      "front_near_z_003_to_010_including_ground": 104,
+      "front_near_z_010_to_100": 92
+    },
+    {
+      "valid_local_points": 13940,
+      "front_near_returns_including_ground": 274,
+      "front_near_z_003_to_010_including_ground": 158,
+      "front_near_z_010_to_100": 116
+    },
+    {
+      "valid_local_points": 13946,
+      "front_near_returns_including_ground": 275,
+      "front_near_z_003_to_010_including_ground": 155,
+      "front_near_z_010_to_100": 120
+    },
+    {
+      "valid_local_points": 14011,
+      "front_near_returns_including_ground": 196,
+      "front_near_z_003_to_010_including_ground": 105,
+      "front_near_z_010_to_100": 91
+    },
+    {
+      "valid_local_points": 13803,
+      "front_near_returns_including_ground": 233,
+      "front_near_z_003_to_010_including_ground": 136,
+      "front_near_z_010_to_100": 97
+    },
+    {
+      "valid_local_points": 14133,
+      "front_near_returns_including_ground": 287,
+      "front_near_z_003_to_010_including_ground": 170,
+      "front_near_z_010_to_100": 117
+    },
+    {
+      "valid_local_points": 13998,
+      "front_near_returns_including_ground": 246,
+      "front_near_z_003_to_010_including_ground": 136,
+      "front_near_z_010_to_100": 110
+    },
+    {
+      "valid_local_points": 13920,
+      "front_near_returns_including_ground": 205,
+      "front_near_z_003_to_010_including_ground": 108,
+      "front_near_z_010_to_100": 97
+    },
+    {
+      "valid_local_points": 13884,
+      "front_near_returns_including_ground": 279,
+      "front_near_z_003_to_010_including_ground": 159,
+      "front_near_z_010_to_100": 120
+    },
+    {
+      "valid_local_points": 13903,
+      "front_near_returns_including_ground": 275,
+      "front_near_z_003_to_010_including_ground": 155,
+      "front_near_z_010_to_100": 120
+    },
+    {
+      "valid_local_points": 14026,
+      "front_near_returns_including_ground": 196,
+      "front_near_z_003_to_010_including_ground": 103,
+      "front_near_z_010_to_100": 93
+    },
+    {
+      "valid_local_points": 13690,
+      "front_near_returns_including_ground": 201,
+      "front_near_z_003_to_010_including_ground": 107,
+      "front_near_z_010_to_100": 94
+    },
+    {
+      "valid_local_points": 13903,
+      "front_near_returns_including_ground": 260,
+      "front_near_z_003_to_010_including_ground": 152,
+      "front_near_z_010_to_100": 108
+    },
+    {
+      "valid_local_points": 14008,
+      "front_near_returns_including_ground": 258,
+      "front_near_z_003_to_010_including_ground": 153,
+      "front_near_z_010_to_100": 105
+    },
+    {
+      "valid_local_points": 13769,
+      "front_near_returns_including_ground": 197,
+      "front_near_z_003_to_010_including_ground": 103,
+      "front_near_z_010_to_100": 94
+    },
+    {
+      "valid_local_points": 13757,
+      "front_near_returns_including_ground": 213,
+      "front_near_z_003_to_010_including_ground": 126,
+      "front_near_z_010_to_100": 87
+    },
+    {
+      "valid_local_points": 14091,
+      "front_near_returns_including_ground": 325,
+      "front_near_z_003_to_010_including_ground": 180,
+      "front_near_z_010_to_100": 145
+    },
+    {
+      "valid_local_points": 13912,
+      "front_near_returns_including_ground": 204,
+      "front_near_z_003_to_010_including_ground": 108,
+      "front_near_z_010_to_100": 96
+    }
+  ],
+  "mean": {
+    "valid_local_points": 13922.68,
+    "front_near_returns_including_ground": 241.6,
+    "front_near_z_003_to_010_including_ground": 134.8,
+    "front_near_z_010_to_100": 106.8
+  },
+  "note": "Same raw packets reclassified offline, not two physical runs. Zero returns and exact vehicle self-volume are excluded. Low band includes floor and is not all obstacle."
+}

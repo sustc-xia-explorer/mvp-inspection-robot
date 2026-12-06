@@ -1,0 +1,39 @@
+# Clean 10 m x 6 m corridor for the interactive local-avoidance RViz demo.
+# Only these walls are in the static/global map; obstacles added with RViz
+# "Publish Point" are scan-only and must be handled by the local planner.
+world:
+  width: 10.0
+  height: 10.0
+obstacles:
+- shape:
+    type: rectangle
+    length: 6.0
+    width: 0.2
+  pose:
+    x: -5.0
+    y: 0.0
+    yaw: 1.5708
+- shape:
+    type: rectangle
+    length: 6.0
+    width: 0.2
+  pose:
+    x: 5.0
+    y: 0.0
+    yaw: 1.5708
+- shape:
+    type: rectangle
+    length: 10.0
+    width: 0.2
+  pose:
+    x: 0.0
+    y: 3.0
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 10.0
+    width: 0.2
+  pose:
+    x: 0.0
+    y: -3.0
+    yaw: 0.0

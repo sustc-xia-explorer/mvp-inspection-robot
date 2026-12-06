@@ -1,0 +1,12 @@
+{
+  "unchanged": true,
+  "hashes": {
+    "neupan_cpp_ros1/launch/fw_mini_tf.launch": "406602f66937f1f6dea9a264e10bd431ceca21416245ea0b73b306de5f47d637",
+    "neupan_cpp_ros1/config/fw_mini_perception.yaml": "fc5dd464a0dd92196d1ac2e0705041174f5621f9a5dcdeae1b1d7ea82694f11b",
+    "neupan_cpp_ros1/launch/fw_mini_fastlio.launch": "c79bbc12cee18d07cfd1e11d617ba3785a9ff8510624774e9c9acc465518ce1a",
+    "neupan_cpp_ros1/launch/fw_mini_livox_filter.launch": "dace4fb0924bd60c033f3ac0de9be52e6ce12dd61c3cdb186be3a409cf7b9884",
+    "neupan_cpp_ros1/launch/livox_scan.launch": "156f22316942a1c3bb7e55d1acc9b9474feef015e87f629bf0ea083eb9cd17e1",
+    "neupan_cpp_ros1/models/fw_mini.bin": "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8",
+    "neupan_cpp_ros1/config/calibration/fw_mini_horizontal_20261121.json": "75890f40b2f7a9fb99563203c356ad51cf9914b641fed709a3f31e1a9dda4028"
+  }
+}

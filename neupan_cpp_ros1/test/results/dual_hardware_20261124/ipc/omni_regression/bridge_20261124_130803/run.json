@@ -1,0 +1,14 @@
+{
+  "kinematics": "omni",
+  "gear": 7,
+  "publish_rate": 50.0,
+  "config_sha256": "91fc404437a518d63928f12ba57688e38ee17420c40834017a0b8926e00bf41c",
+  "speed_limit_mps": 0.05,
+  "command_timeout": 0.3,
+  "feedback_timeout": 0.3,
+  "protocol": "body vx m/s, body wz deg/s, body vy m/s; wz=0 for omni",
+  "applied_feedback": "guarded command, not measured velocity",
+  "measured_feedback": "chassis ctrl_fb, wz converted to rad/s; receipt timestamp",
+  "rotation_permission_seconds": 20.0,
+  "hardware_actuator_simulated": false
+}

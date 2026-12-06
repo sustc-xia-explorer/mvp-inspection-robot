@@ -1,0 +1,7 @@
+{
+  "cpu": "11th Gen Intel(R) Core(TM) i5-1135G7 @ 2.40GHz",
+  "system": "Linux-5.15.0-139-generic-x86_64-with-glibc2.29",
+  "python": "3.8.10",
+  "location": "ipc",
+  "execution": "native C++ core, Python virtual plant; no ROS or hardware"
+}

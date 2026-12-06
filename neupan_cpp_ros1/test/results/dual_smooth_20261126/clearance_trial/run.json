@@ -1,0 +1,13 @@
+{
+  "vehicle_connected": false,
+  "binary_sha256": "ba2ea702f7aff4d242e203874a5f5b2621492fe84ce9ea1f571e3db421d502ad",
+  "config_sha256": "41e3dbc39b08f6aad39fd684180c447a59b926f04822bbeb9a9b635bd2fccfb1",
+  "source_sha256": {
+    "test/validate_dual_continuous.py": "bcca4ee09d7df1391e2ce1b573f47f10c35e94abd8597912d091b41c36b71d70",
+    "scripts/rviz_sim.py": "b810baee0ee3fbd52b6f9a39daca1fc07f3a681e547deb95752e0532a729c4e7",
+    "scripts/dual_ackermann_global.py": "9c08510c82fb55ce0fb856ffc742bc9428bf1784fc80627153e5f7c58fdb1788",
+    "scripts/dual_ackermann_plant.py": "b633561f0476d79fd25ea0479d8e8730e0e3ae206100917b4b2870943e889c28",
+    "test/validate_dual_ackermann.py": "edcbcab1cbc0910144a3025c4d1dc5ec30c563ad377aa92868df4cba0f4a654d"
+  },
+  "cases": "corridor_forward,ipc_goal_006,ipc_goal_007"
+}

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites tests="1" failures="0" disabled="0" errors="0" time="0.025" timestamp="2026-12-06T17:14:51.173" name="AllTests">
+  <testsuite name="Nrmp" tests="1" failures="0" disabled="0" skipped="0" errors="0" time="0.025" timestamp="2026-12-06T17:14:51.173">
+    <testcase name="SolveMatchesCvxpy" status="run" result="completed" time="0.025" timestamp="2026-12-06T17:14:51.173" classname="Nrmp" />
+  </testsuite>
+</testsuites>

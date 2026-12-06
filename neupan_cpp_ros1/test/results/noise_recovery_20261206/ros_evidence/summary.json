@@ -1,0 +1,40 @@
+{
+  "passed": true,
+  "private_master": "http://127.0.0.1:48925",
+  "hardware_started": false,
+  "cases": [
+    {
+      "name": "jumping_single_return",
+      "passed": true,
+      "samples": 20,
+      "wait_cycles": 0
+    },
+    {
+      "name": "supported_single_scan_beam_pole",
+      "passed": true,
+      "spatial_confirmed": 91,
+      "pole_supported_beams": 1
+    },
+    {
+      "name": "removed_obstacle_rejoins_without_new_goal",
+      "passed": true,
+      "strategies": [
+        "none",
+        "original_quintic"
+      ]
+    },
+    {
+      "name": "stable_isolated_low_obstacle",
+      "passed": true,
+      "temporal_confirmed": 1
+    },
+    {
+      "name": "single_close_return_stops",
+      "passed": true,
+      "hard_stop_cycles": 8
+    }
+  ],
+  "diagnostic_samples": 78,
+  "cloud_samples": 94,
+  "scan_samples": 94
+}
