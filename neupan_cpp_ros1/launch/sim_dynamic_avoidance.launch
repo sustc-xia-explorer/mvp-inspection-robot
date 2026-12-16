@@ -1,0 +1,82 @@
+<launch>
+  <!-- Virtual sensors, virtual plant and real C++ node only. No hardware nodes. -->
+  <arg name="scenario_file" default="$(find neupan_cpp_ros1)/config/scenario_dynamic_corridor.yaml" />
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann.yaml" />
+  <arg name="dune_checkpoint" default="$(find neupan_cpp_ros1)/models/fw_mini.bin" />
+  <arg name="use_rviz" default="true" />
+  <arg name="auto_goal" default="false" />
+  <arg name="dynamic_approach_speed" default="true" />
+  <arg name="output" default="$(env HOME)/neupan_sim_results/dynamic_avoidance" />
+  <group ns="neupan_dynamic_sim">
+    <node pkg="neupan_cpp_ros1" type="rviz_sim.py" name="world" output="screen" required="true">
+      <param name="scenario_file" value="$(arg scenario_file)" />
+      <param name="config_file" value="$(arg config_file)" />
+      <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
+      <param name="auto_goal" value="$(arg auto_goal)" />
+      <param name="output" value="$(arg output)" />
+      <param name="pointcloud_input" value="true" />
+      <param name="map_frame" value="neupan_dynamic_sim/map" />
+      <param name="odom_frame" value="neupan_dynamic_sim/odom" />
+      <param name="base_frame" value="neupan_dynamic_sim/base_link" />
+      <param name="laser_frame" value="neupan_dynamic_sim/laser" />
+    </node>
+    <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node" name="cloud_to_scan" output="screen" required="true">
+      <remap from="cloud_in" to="obstacle_cloud" />
+      <remap from="scan" to="scan" />
+      <param name="target_frame" value="neupan_dynamic_sim/laser" />
+      <param name="transform_tolerance" value="0.05" />
+      <param name="min_height" value="0.03" />
+      <param name="max_height" value="1.0" />
+      <param name="angle_min" value="-1.5707963267948966" />
+      <param name="angle_max" value="1.5707963267948966" />
+      <param name="angle_increment" value="0.008726646259971648" />
+      <param name="scan_time" value="0.1" />
+      <param name="range_min" value="0.02" />
+      <param name="range_max" value="8.0" />
+      <param name="use_inf" value="true" />
+    </node>
+    <node pkg="neupan_cpp_ros1" type="neupan_node" name="planner" output="screen" required="true">
+      <param name="config_file" value="$(arg config_file)" />
+      <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
+      <param name="map_frame" value="neupan_dynamic_sim/map" />
+      <param name="base_frame" value="neupan_dynamic_sim/base_link" />
+      <param name="lidar_frame" value="neupan_dynamic_sim/laser" />
+      <param name="applied_cmd_topic" value="/neupan_dynamic_sim/applied_cmd_vel" />
+      <param name="rotation_clearance_topic" value="/neupan_dynamic_sim/rotation_clearance" />
+      <param name="proximity_stop_topic" value="/neupan_dynamic_sim/proximity_stop" />
+      <param name="proximity_capability_topic" value="/neupan_dynamic_sim/proximity_guard_alive" />
+      <param name="control_rate" value="10.0" />
+      <param name="dynamic_approach_speed" value="$(arg dynamic_approach_speed)" />
+      <param name="scan_timeout" value="0.5" />
+      <param name="pose_timeout" value="0.5" />
+      <param name="solver_fail_grace" value="0" />
+      <param name="scan_range_min" value="0.02" />
+      <param name="scan_range_max" value="8.0" />
+      <param name="marker_z" value="0.1" />
+      <remap from="/scan" to="scan" />
+      <remap from="/neupan/obstacle_cloud" to="obstacle_cloud" />
+      <remap from="/initial_path" to="initial_path" />
+      <remap from="/neupan_waypoints" to="waypoints" />
+      <remap from="/neupan_goal" to="direct_goal_unused" />
+      <remap from="/neupan_emergency_stop" to="emergency_stop" />
+      <remap from="/neupan_cmd_vel" to="cmd_vel" />
+      <remap from="/neupan_arrive" to="neupan_arrive" />
+      <remap from="/neupan_diagnostics" to="diagnostics" />
+      <remap from="/neupan_plan" to="neupan_plan" />
+      <remap from="/neupan_ref_state" to="neupan_ref_state" />
+      <remap from="/neupan_initial_path" to="neupan_initial_path" />
+      <remap from="/neupan_local_route" to="local_route" />
+      <remap from="/neupan/confirmed_obstacles" to="confirmed_obstacles" />
+      <remap from="/neupan/dynamic_prediction" to="dynamic_prediction" />
+      <remap from="/dune_point_markers" to="dune_points" />
+      <remap from="/nrmp_point_markers" to="nrmp_points" />
+      <remap from="/robot_marker" to="planner_robot" />
+      <remap from="/neupan/footprint" to="footprint" />
+      <remap from="/neupan/avoidance_status" to="avoidance_status" />
+    </node>
+  </group>
+  <node if="$(arg use_rviz)" pkg="rviz" type="rviz" name="neupan_dynamic_rviz"
+        args="-d $(find neupan_cpp_ros1)/rviz/fw_mini_dynamic.rviz" output="screen">
+    <env name="DISABLE_ROS1_EOL_WARNINGS" value="1" />
+  </node>
+</launch>

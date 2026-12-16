@@ -43,10 +43,17 @@ PAN::PAN(const Robot& robot, const std::string& dune_checkpoint,
       opts_(opts) {}
 
 PAN::PointFlow PAN::generatePointFlow(const Mat3X& nom_s,
-                                      const Mat2X& points) const {
-  // Static obstacle points: upstream adds i * velocity * dt per stage,
-  // point velocities are not ported yet (always zero in our scenarios).
+                                      const Mat2X& points,
+                                      const Mat2X* point_velocities) const {
+  // NeuPAN point flow: stage i uses p+i*dt*v. Stage zero remains the current
+  // scan, so the measured-distance hard stop is not a future occupancy test.
   const Mat2X obs = downsampleDecimation(points, opts_.dune_max_num);
+  Mat2X velocity=Mat2X::Zero(2,obs.cols());
+  if (point_velocities) {
+    if (point_velocities->cols()!=points.cols() || !point_velocities->allFinite())
+      throw std::invalid_argument("point velocity shape/value mismatch");
+    velocity=downsampleDecimation(*point_velocities,opts_.dune_max_num);
+  }
 
   PointFlow pf;
   pf.point_flow.reserve(robot_.T + 1);
@@ -59,8 +66,8 @@ PAN::PointFlow PAN::generatePointFlow(const Mat3X& nom_s,
     Mat22 R;
     R << std::cos(theta), -std::sin(theta), std::sin(theta), std::cos(theta);
 
-    pf.obs_points.push_back(obs);
-    pf.point_flow.push_back(R.transpose() * (obs.colwise() - trans));
+    pf.obs_points.push_back(obs+double(i)*robot_.dt*velocity);
+    pf.point_flow.push_back(R.transpose() * (pf.obs_points.back().colwise() - trans));
     pf.R.push_back(R);
   }
   return pf;
@@ -111,7 +118,8 @@ bool PAN::stopCriteria(const Mat3X& nom_s, const Mat2X& nom_u,
 PAN::Output PAN::forward(Mat3X nom_s, Mat2X nom_u, const Mat3X& ref_s,
                          const Vec& ref_us, const Mat2X& points,
                          const Vec2* applied_command, double command_dt,
-                         const Vec2* applied_acceleration) {
+                         const Vec2* applied_acceleration,
+                         const Mat2X* point_velocities) {
   Output out;
   out.min_distance = std::numeric_limits<double>::infinity();
   // If the very first NRMP solve fails to converge we keep these
@@ -125,7 +133,7 @@ PAN::Output PAN::forward(Mat3X nom_s, Mat2X nom_u, const Mat3X& ref_s,
     std::optional<DUNE::Output> dune_out;
 
     if (points.cols() > 0) {
-      const PointFlow pf = generatePointFlow(nom_s, points);
+      const PointFlow pf = generatePointFlow(nom_s, points, point_velocities);
       dune_out = dune_.forward(pf.point_flow, pf.R, pf.obs_points);
       out.min_distance = dune_out->min_distance;
       out.dune_points = pf.obs_points[0];

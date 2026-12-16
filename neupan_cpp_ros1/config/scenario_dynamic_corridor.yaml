@@ -1,0 +1,43 @@
+# Front-encounter test: movers cross a narrow strip ahead of the initial vehicle.
+# They do not chase the vehicle into its flanks or rear. Centre bounds below are
+# independent of robot motion; bodies remain collidable throughout the pass.
+map_file: maps/corridor_local_avoidance_demo.yaml
+initial_pose: [-3.8, 0.0, 0.0]
+default_goal: [3.8, 0.0]
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset: [0.334172864, 0.009609330, 0.0]
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.60
+  path_spacing: 0.03
+dynamic_obstacles:
+  seed: 42
+  objects:
+  - name: walker_a
+    radius: 0.18
+    bounds: [-1.48, -1.32, -0.35, 0.35]
+    start: [-1.4, 0.0]
+    max_speed: 0.60
+  - name: walker_b
+    radius: 0.20
+    bounds: [-0.18, -0.02, -0.35, 0.35]
+    start: [-0.1, 0.25]
+    max_speed: 0.80
+  - name: walker_c
+    radius: 0.16
+    bounds: [1.22, 1.38, -0.35, 0.35]
+    start: [1.3, -0.25]
+    max_speed: 0.70

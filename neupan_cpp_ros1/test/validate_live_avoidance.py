@@ -10,6 +10,8 @@ sys.path.insert(0,str(PACKAGE/'scripts'))
 from planar_kinematics import PlanarPlant
 from simulation_test import ray_range,clearance
 
+NEAR_EXCLUSION=0.0  # Current perception keeps valid near-body returns.
+
 class Probe:
     backend=None
     def __init__(self,config,model,out,path):
@@ -43,7 +45,8 @@ def scan(state,scene,length,width):
         if math.isfinite(distance) and distance>=.02:
             x,y=distance*math.cos(angle),distance*math.sin(angle)
             gap=math.hypot(max(abs(x)-length/2,0.),max(abs(y)-width/2,0.))
-            if gap>.20:points.append([state[0]+distance*direction[0],state[1]+distance*direction[1]])
+            if NEAR_EXCLUSION<=0. or gap>NEAR_EXCLUSION:
+                points.append([state[0]+distance*direction[0],state[1]+distance*direction[1]])
     return points
 
 def load_field_fixture():
@@ -58,7 +61,7 @@ def point_world_scan(state,points,length,width):
     radii=np.linalg.norm(local,axis=1);angle=np.arctan2(local[:,1],local[:,0])
     bins=np.rint((angle+math.pi)/(math.pi/360)).astype(int)%720;selected={}
     for i in range(len(points)):
-        if not .02<=radii[i]<=8. or gaps[i]<=.20:continue
+        if not .02<=radii[i]<=8. or (NEAR_EXCLUSION>0. and gaps[i]<=NEAR_EXCLUSION):continue
         j=bins[i]
         if j not in selected or radii[i]<radii[selected[j]]:selected[j]=i
     return points[[selected[j] for j in sorted(selected)]],float(gaps.min())
@@ -157,8 +160,16 @@ def main():
     parser.add_argument('--model',type=Path,default=PACKAGE/'models/fw_mini.bin')
     parser.add_argument('--backend',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True);parser.add_argument('--cases',default='all')
+    parser.add_argument('--near-exclusion',type=float,default=0.0)
+    parser.add_argument('--tight-passages',action='store_true')
     args=parser.parse_args();Probe.backend=args.backend.resolve();root=args.output.resolve();root.mkdir(parents=True,exist_ok=False)
+    global NEAR_EXCLUSION
+    if not math.isfinite(args.near_exclusion) or args.near_exclusion<0.:parser.error('invalid near exclusion')
+    NEAR_EXCLUSION=args.near_exclusion
     chosen=scenarios();names=args.cases.split(',')
+    if args.tight_passages:
+        chosen += [dict(name='clear_passage_16cm',circles=[],half_width=.34),
+                   dict(name='clear_passage_15cm',circles=[],half_width=.33)]
     if args.cases!='all':chosen=[c for c in chosen if c['name'] in names]
     result=[]
     for case in chosen:

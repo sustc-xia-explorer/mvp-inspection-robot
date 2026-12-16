@@ -37,7 +37,7 @@ class GlobalNavigationTests(unittest.TestCase):
         path = w.route([-2.5, 0., 0.], [2.5, 0.])
         self.assertEqual(path[-1], (2.5, 0.))
         self.assertGreater(max(abs(p[1]) for p in path), 1.4)
-        self.assertGreaterEqual(min(w.planning_clearance(*p) for p in path), .45)
+        self.assertGreaterEqual(min(w.planning_clearance(*p) for p in path), w.margin)
         self.assertLess(abs(math.atan2(path[1][1], path[1][0]+2.5)), math.radians(5.))
 
     def test_unknown_barrier_is_not_a_route(self):
@@ -61,7 +61,8 @@ class GlobalNavigationTests(unittest.TestCase):
     def test_orientation_fallback_handles_a_rotated_narrow_grid(self):
         data = np.full((140, 180), 100, dtype=int)
         data[59:91, 1:-1] = 0
-        w = GridWorld(data, .05, (2., 4., math.pi/3), self.config())
+        # Retain the original tight corridor geometry with 45 cm clearance.
+        w = GridWorld(data, .05, (2., 4., math.pi/3), self.config(), {'safety_margin': .45})
         a, b = w.point((40, 75)), w.point((140, 75))
         self.assertFalse(w.free((40, 75)))
         path = w.route([*a, math.pi/3], b)
@@ -70,7 +71,15 @@ class GlobalNavigationTests(unittest.TestCase):
 
     def test_global_margin_cannot_undercut_local_stop(self):
         w = self.world(safety_margin=.01)
+        self.assertGreaterEqual(w.margin, self.config()['collision_threshold'] + .05)
+        legacy = dict(self.config(), collision_threshold=.40)
+        w = GridWorld(self.data(), .05, (-4.5, -3.5, 0.), legacy, {'safety_margin': .01})
         self.assertGreaterEqual(w.margin, .45)
+        data = self.data()
+        data[50:90, 84:96] = 100
+        w = GridWorld(data, .05, (-4.5, -3.5, 0.), legacy)
+        path = w.route([-2.5, 0., 0.], [2.5, 0.])
+        self.assertGreaterEqual(min(w.planning_clearance(*p) for p in path), .45)
 
     def test_already_arrived_target_does_not_create_a_turning_loop(self):
         path = self.world().route([0., 0., math.pi/2], [.05, 0.])

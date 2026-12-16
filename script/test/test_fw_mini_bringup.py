@@ -240,6 +240,23 @@ class BringupTests(unittest.TestCase):
         self.assertIn('external_path_timeout:=1.2',commands['hardware'])
         self.assertIn('config_file:='+str(opts.package_root/b.NAVIGATION_PROFILE),commands['hardware'])
 
+    def test_indoor_v7_uses_one_profile_across_navigation_and_bridge(self):
+        import yaml
+        for flags in ([], ['--global-navigation']):
+            opts = self.opts('--indoor-v7', *flags)
+            self.assertEqual(opts.profile, b.INDOOR_V7_PROFILE)
+            profile = opts.package_root / opts.profile
+            cfg = yaml.safe_load(profile.read_text())
+            self.assertEqual(cfg['local_avoidance']['passage_width'], 1.2)
+            self.assertEqual(cfg['robot']['max_speed'], [0.18, 0.4])
+            plan = b.commands(opts, Path('/tmp/not-created'))
+            for name in ('hardware', 'global'):
+                self.assertIn('config_file:=' + str(profile), plan[name])
+            self.assertIn('ctrl_gear:=6', plan['hardware'])
+            self.assertIn('speed_limit:=0.18', plan['hardware'])
+        self.assertEqual(self.opts().profile, b.PROFILE)
+        self.assertEqual(self.opts('--global-navigation').profile, b.NAVIGATION_PROFILE)
+
     def test_map_storage_paths_are_independent_of_run_logs(self):
         opts=self.opts('--global-navigation','--map-2d-dir','/tmp/floor2d','--map-3d-dir','/tmp/floor3d')
         command=b.commands(opts,Path('/tmp/logs'))['global']

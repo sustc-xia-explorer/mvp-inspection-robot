@@ -3,9 +3,9 @@ target_frame: base_link
 body_frame: body
 sensor_min_range: 0.05
 max_range: 8.0
-# Obstacle branch only: exclude points <=20 cm from the XY body rectangle.
+# Obstacle branch: near-footprint exclusion disabled for mounting inspection.
 # Localization CustomMsg keeps these points. Zero disables this exclusion.
-obstacle_min_clearance: 0.20
+obstacle_min_clearance: 0.0
 # Vehicle footprint and mounted computer; no outward padding around the footprint.
 self_filter: true
 self_min: [-0.2475, -0.18, 0.02]

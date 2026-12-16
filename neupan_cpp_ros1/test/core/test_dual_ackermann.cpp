@@ -57,29 +57,43 @@ TEST(DualAckermann, ArcLookaheadDoesNotCollapseOnDenseCurveSamples) {
   }
   EXPECT_NEAR(errors[0],errors[1],.04);
 }
-TEST(DualAckermann, FirstQpCommandUsesMeasuredAccelerationForJerkBound) {
-  auto p=planner();Vec3 s=Vec3::Zero();p.updateInitialPathFromGoal(s,Vec3(1.,0.,0.));
+// Reproduce the original NEAR20 inputs and check the same boundary conditions
+// at the current profile's command jerk. A single step changes v by j * dt^2.
+class DualJerk : public testing::TestWithParam<const char*> {
+ protected:
+  NeuPANPlanner makePlanner() const {
+    return NeuPANPlanner::fromYaml(std::string(NEUPAN_CONFIG_DIR)+GetParam(),
+                                    std::string(NEUPAN_MODEL_DIR)+"/fw_mini.bin");
+  }
+};
+INSTANTIATE_TEST_SUITE_P(Profiles, DualJerk, testing::Values(
+    "/profiles/archive/fw_mini_dual_ackermann_near20_v1.yaml", "/fw_mini_dual_ackermann.yaml"));
+TEST_P(DualJerk, FirstQpCommandUsesMeasuredAccelerationForJerkBound) {
+  auto p=makePlanner();Vec3 s=Vec3::Zero();p.updateInitialPathFromGoal(s,Vec3(1.,0.,0.));
+  const double jerk=p.config().dual.command_linear_jerk;
   NeuPANPlanner::Info info;const auto first=p.forward(s,Mat2X(2,0),info);
   // OSQP is configured with absolute tolerance 1e-5.
-  EXPECT_TRUE(info.solved);EXPECT_LE(first(0),.004+1e-5);
+  EXPECT_TRUE(info.solved);EXPECT_GT(first(0),0.);EXPECT_LE(first(0),jerk*.1*.1+1e-5);
   p.setAppliedCommand(first,.1);s=p.robot().predict(s,first);
   const auto second=p.forward(s,Mat2X(2,0),info);
   EXPECT_TRUE(info.solved);
-  EXPECT_LE((second(0)-first(0))/.1,first(0)/.1+.4*.1+1e-5);
+  EXPECT_LE((second(0)-first(0))/.1,first(0)/.1+jerk*.1+1e-5);
 }
-TEST(DualAckermann, InfeasibleFeedbackJerkCannotForceReverseAtStop) {
-  auto p=planner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
-  p.setAppliedCommand(Vec2(.00528,0.),.1);
-  p.setAppliedCommand(Vec2(.00024,0.),.1);
+TEST_P(DualJerk, InfeasibleFeedbackJerkCannotForceReverseAtStop) {
+  auto p=makePlanner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
+  const double scale=p.config().dual.command_linear_jerk/.4;
+  p.setAppliedCommand(Vec2(.00528*scale,0.),.1);
+  p.setAppliedCommand(Vec2(.00024*scale,0.),.1);
   NeuPANPlanner::Info info;const auto u=p.forward(Vec3::Zero(),Mat2X(2,0),info);
   EXPECT_TRUE(info.solved);EXPECT_TRUE(info.jerk_boundary_recovery);
   EXPECT_NEAR(u(0),0.,1e-5);EXPECT_GE(u(0),0.);
 }
-TEST(DualAckermann, RecoveryChecksTheWholePredictionHorizonAtStop) {
-  auto p=planner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
-  p.setAppliedCommand(Vec2(.01464,0.),.1);
-  p.setAppliedCommand(Vec2(.00552,0.),.1);
-  // A first-step-only check still allows v=0.0004. At the second step even
+TEST_P(DualJerk, RecoveryChecksTheWholePredictionHorizonAtStop) {
+  auto p=makePlanner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
+  const double scale=p.config().dual.command_linear_jerk/.4;
+  p.setAppliedCommand(Vec2(.01464*scale,0.),.1);
+  p.setAppliedCommand(Vec2(.00552*scale,0.),.1);
+  // A first-step check allows v=0.0004*scale. At the second step even
   // maximum positive jerk forces v<0; detect the empty continuation now.
   NeuPANPlanner::Info info;const auto u=p.forward(Vec3::Zero(),Mat2X(2,0),info);
   EXPECT_TRUE(info.solved);EXPECT_TRUE(info.jerk_boundary_recovery);
@@ -100,10 +114,11 @@ TEST(DualAckermann, RevokingRotationClearanceBrakesAndWaits) {
   EXPECT_EQ(info.motion_phase,"await_rotation_clearance");
   EXPECT_NEAR(p.appliedControl().norm(),0.,1e-5);
 }
-TEST(DualAckermann, StopRecoveryKeepsYawCompatibleWithZeroRollingSpeed) {
-  auto p=planner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
-  p.setAppliedCommand(Vec2(.01464,.021),.1);
-  p.setAppliedCommand(Vec2(.00552,.003),.1);
+TEST_P(DualJerk, StopRecoveryKeepsYawCompatibleWithZeroRollingSpeed) {
+  auto p=makePlanner();p.updateInitialPathFromGoal(Vec3::Zero(),Vec3(1.,0.,0.));
+  const double scale=p.config().dual.command_linear_jerk/.4;
+  p.setAppliedCommand(Vec2(.01464*scale,.021),.1);
+  p.setAppliedCommand(Vec2(.00552*scale,.003),.1);
   NeuPANPlanner::Info info;const auto u=p.forward(Vec3::Zero(),Mat2X(2,0),info);
   EXPECT_TRUE(info.solved);EXPECT_TRUE(info.jerk_boundary_recovery);
   EXPECT_NEAR(u.norm(),0.,1e-5);
@@ -114,7 +129,7 @@ static NeuPANPlanner stopSpinCornerPlanner() {
   auto source=planner();auto cfg=source.config();
   cfg.dual.continuous_turns=false;cfg.dual.curvature_reference=false;
   cfg.dual.heading_enter=std::acos(-1.)/6.;cfg.dual.corner_angle=35.*std::acos(-1.)/180.;
-  cfg.dual.lookahead=.24;cfg.local_avoidance.enabled=false;
+  cfg.dual.lookahead=.24;cfg.local_avoidance.enabled=false;cfg.dynamic_avoidance.enabled=false;
   return NeuPANPlanner(cfg);
 }
 TEST(DualAckermann, CertifiedSlowCornerHandoverDoesNotRequireTouchingVertex) {

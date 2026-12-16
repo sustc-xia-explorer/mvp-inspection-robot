@@ -1,0 +1,92 @@
+profile: FW-4WS-BALANCED-DYNAMIC-V2
+dual_ackermann_global_planner:
+  corner_cut: 0.6
+  path_spacing: 0.03
+receding: 10
+step_time: 0.1
+ref_speed: 0.12
+collision_threshold: 0.1
+robot:
+  kinematics: dual_ackermann
+  length: 0.495
+  width: 0.36
+  wheelbase: 0.0
+  max_speed:
+  - 0.18
+  - 0.4
+  max_acce:
+  - 0.2
+  - 0.6
+dual_ackermann:
+  axle_distance: 0.35
+  track_width: 0.25
+  wheel_radius: 0.07
+  steering_limit: 1.1344640138
+  rolling_steering_limit: 0.6108652382
+  steering_rate: 0.8
+  wheel_speed_limit: 0.3
+  heading_enter: 1.7453292519943295
+  heading_exit: 0.1047197551
+  lookahead: 0.45
+  corner_angle: 1.7453292519943295
+  corner_stop_distance: 0.045
+  corner_handover_distance: 0.08
+  braking_acceleration: 0.1
+  reaction_time: 0.3
+  linear_jerk: 0.6
+  angular_jerk: 1.5
+  command_linear_jerk: 0.6
+  command_angular_jerk: 1.5
+  continuous_turns: true
+  curvature_reference: true
+ipath:
+  curve_style: line
+  loop: false
+  arrive_threshold: 0.1
+  close_threshold: 0.0
+  ind_range: 30
+  arrive_index_threshold: 8
+  arc_length_sampling: true
+pan:
+  iter_num: 2
+  dune_max_num: 100
+  nrmp_max_num: 10
+  iter_threshold: 0.1
+adjust:
+  q_s:
+  - 4.0
+  - 4.0
+  - 1.0
+  p_u: 1.0
+  eta: 1.0
+  d_max: 0.18
+  d_min: 0.12
+  ro_obs: 600.0
+  bk: 0.05
+  control_change_weight:
+  - 16.0
+  - 8.0
+local_avoidance:
+  enabled: true
+  preview_distance: 5.0
+  clearance_margin: 0.28
+  replan_margin: 0.04
+  maximum_offset: 1.6
+  sample_spacing: 0.05
+dynamic_avoidance:
+  enabled: true
+  cluster_distance: 0.12
+  max_cluster_radius: 0.45
+  moving_speed: 0.12
+  max_speed: 1.0
+  velocity_alpha: 0.6
+  moving_hold: 1.8
+  replan_interval: 0.2
+  horizon: 0.35
+  uncertainty: 0.17
+  uncertainty_growth: 0.2
+  preview_distance: 8.0
+  maximum_offset: 1.6
+  history_horizon: 1.8
+  static_match_distance: 0.01
+  confirmation_frames: 3

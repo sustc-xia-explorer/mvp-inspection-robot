@@ -24,7 +24,7 @@ import xml.etree.ElementTree as ET
 
 PROFILE = "config/fw_mini_dual_ackermann.yaml"
 NAVIGATION_PROFILE = "config/fw_mini_dual_ackermann_navigation.yaml"
-PROFILE_NAME = "FW-4WS-FRONT-V1.1"
+INDOOR_V7_PROFILE = "config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml"
 CONTROL_GEAR = 6
 FRAME_EDGES = (("body", "base_link"), ("map", "camera_init"))
 BAG_TOPICS = """/tf /tf_static /scan /Odometry /initial_path /neupan_goal
@@ -35,6 +35,7 @@ BAG_TOPICS = """/tf /tf_static /scan /Odometry /initial_path /neupan_goal
 /fw_mini/measured_cmd_vel /fw_mini/diagnostics /fw_mini/test_cmd
 /neupan/livox_filter_diagnostics /fw_mini/rotation_clearance
 /neupan_local_route /neupan/confirmed_obstacles /neupan_proximity_stop /fw_mini/proximity_guard_alive
+/neupan/dynamic_prediction /neupan_plan
 /fw_mini/global_map /fw_mini/global_diagnostics /fw_mini/map_diagnostics
 /initialpose /fw_mini/localization_ready /fw_mini/localization_diagnostics""".split()
 
@@ -73,14 +74,19 @@ STATIC_TF = load_installation_transforms(Path(__file__).resolve().parent.parent 
 
 def arguments(argv=None):
     home = Path.home()
+    # Versioned IPC installs keep their activation script with this release.
+    local_setup = Path(__file__).resolve().parents[1] / "build/activate.bash"
+    default_setup = local_setup if local_setup.is_file() else home / "neupan_omni_hardware_build/activate.bash"
     parser = argparse.ArgumentParser(
-        description="一键启动 FW-mini 实机6档双阿克曼 V1.1：默认禁用运动，Ctrl+C 关闭本次启动的节点。",
+        description="一键启动 FW-mini 实机6档双阿克曼。默认禁用运动，Ctrl+C 关闭本次启动的节点。",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter)
     parser.add_argument("--dry-run", action="store_true", help="只打印流程，不加载环境、不运行命令、不写文件")
     parser.add_argument("--check-only", action="store_true", help="加载环境后只读检查文件、ROS包、CAN；不启动节点")
     parser.add_argument("--bridge-only", action="store_true", help="启动感知与底盘桥接，使用 /fw_mini/test_cmd，不启动规划器")
     parser.add_argument("--perception-only", action="store_true", help="只启动雷达、TF、8m点云、FAST-LIO、扫描和可选RViz；不启动底盘/桥接/规划器")
     parser.add_argument("--global-navigation", action="store_true", help="启用FAST-LIO栅格地图和双阿克曼A*；局部规划仅接受有效全局路径")
+    parser.add_argument("--indoor-v7", action="store_true",
+                        help="为全局规划、局部规划和底盘桥接选择室内 V7 参数，保留原启动默认值")
     parser.add_argument("--map-file", type=Path, help="加载本版save_map导出的二维YAML及配对三维PCD；RViz手动标注起点后才能导航")
     parser.add_argument("--map-2d-dir", type=Path, default=home / "neupan_maps/2d", help="建图模式保存二维PGM/YAML及配对元数据的目录")
     parser.add_argument("--map-3d-dir", type=Path, default=home / "neupan_maps/3d", help="建图模式保存配对三维PCD的目录")
@@ -92,7 +98,7 @@ def arguments(argv=None):
     parser.set_defaults(rviz=None)
     parser.add_argument("--no-record", action="store_true", help="不录 rosbag；桥接 CSV 仍记录")
     parser.add_argument("--save-pcd", action="store_true", help="显式开启FAST-LIO全量PCD积累；默认导航不积累PCD，rosbag/CSV照常记录")
-    parser.add_argument("--activate", type=Path, default=home / "neupan_omni_hardware_build/activate.bash",
+    parser.add_argument("--activate", type=Path, default=default_setup,
                         help="本次实机版本编译生成的环境")
     parser.add_argument("--livox-ws", type=Path, default=home / "work/ws_livox", help="现有雷达/FAST-LIO工作空间")
     parser.add_argument("--driver-ws", type=Path, default=home / "work/mvp_ws", help="现有底盘工作空间")
@@ -109,6 +115,8 @@ def arguments(argv=None):
     if opts.map_file and not opts.global_navigation:
         parser.error("--map-file 请通过 start_fw_mini_navigation.sh 或 --global-navigation 使用")
     opts.profile = NAVIGATION_PROFILE if opts.global_navigation else PROFILE
+    if opts.indoor_v7:
+        opts.profile = INDOOR_V7_PROFILE
     if not math.isfinite(opts.speed_limit) or not 0 < opts.speed_limit <= 0.18:
         parser.error("--speed-limit 必须大于0且不超过双阿克曼的0.18 m/s")
     if not math.isfinite(opts.timeout) or not 1 <= opts.timeout <= 300:
@@ -160,8 +168,8 @@ def show_plan(opts):
     print("FW-mini 一键启动计划（只读预览，不执行）")
     print("源码：", opts.package_root)
     print("环境：", opts.activate)
-    print("参数：%s；双阿克曼档6；X前进/w转向/vy=0；前进上限 %.3f m/s" %
-          ("FW-4WS-SMOOTH-NAV-V1" if opts.global_navigation else PROFILE_NAME, opts.speed_limit))
+    print("加载 %s，双阿克曼档6，X前进/w转向/vy=0，前进上限 %.3f m/s" %
+          (opts.profile, opts.speed_limit))
     print("环境加载顺序：Noetic → ws_livox → mvp_ws → 本次 activate.bash")
     sequence="ROS master → 记录 → MID360S → 安装TF → 8m原始点云过滤 → FAST-LIO → /scan"
     if opts.global_navigation:
@@ -284,6 +292,7 @@ def preflight(opts):
             raise BringupError("本次环境中没有已编译的 neupan_node；先运行 tools/build_hardware.sh。")
     import yaml
     model = yaml.safe_load((opts.package_root / opts.profile).read_text())
+    opts.profile_name = model.get("profile", opts.profile)
     if model.get("robot", {}).get("kinematics") != "dual_ackermann":
         raise BringupError("默认配置不是dual_ackermann，拒绝用于当前6档底盘。")
     from yhs_can_msgs.msg import ctrl_cmd, ctrl_fb, io_fb  # noqa: F401
@@ -752,7 +761,7 @@ def bringup(opts, manager, health, interface):
         raise BringupError("/ctrl_cmd 发布者异常：" + str(publishers))
     ctrl, io = health.sample("/ctrl_fb")[0], health.sample("/io_fb")[0]
     manager.say("就绪：%s，CAN=%s，控制档6，反馈档=%s，上限=%.3f m/s。" %
-                ("FW-4WS-SMOOTH-NAV-V1" if opts.global_navigation else PROFILE_NAME,
+                (getattr(opts, "profile_name", opts.profile),
                  interface, ctrl.ctrl_fb_gear, opts.speed_limit))
     manager.say("6档采用真实ctrl_fb执行反馈；需原地转向时，停稳并检查车尾扫掠空间，再调用 /fw_mini_bridge/allow_rotation。")
     manager.say("反馈：遥控接管=%s，物理急停=%s；桥接保持 DISABLED。" % (io.io_fb_joypad_ctrl, io.io_fb_estop))
@@ -809,6 +818,7 @@ def main(argv=None):
         state = None if opts.perception_only else can_state(interface)
         uri = os.environ.get("ROS_MASTER_URI", "http://localhost:11311")
         if opts.check_only:
+            print("当前规划参数", opts.profile_name)
             print("文件、ROS1消息与包检查通过；源码：", packages["neupan_cpp_ros1"])
             print("PEAK：%s，当前状态 %s；master=%s，reachable=%s" % (interface, state, uri, master_alive(uri)))
             print("仅检查完成；未配置CAN、未启动节点、未使能运动。")
@@ -835,7 +845,7 @@ def main(argv=None):
         if opts.global_navigation:
             for name in ("fw_mini_global_map.yaml", "fw_mini_global_planner.yaml"):
                 shutil.copy2(str(opts.package_root / "config" / name), str(session / name))
-        manifest = dict(profile="FW-4WS-SMOOTH-NAV-V1" if opts.global_navigation else PROFILE_NAME,
+        manifest = dict(profile=opts.profile_name,
                         global_navigation=opts.global_navigation,
                         gear=CONTROL_GEAR, speed_limit=opts.speed_limit,
                         package_root=str(opts.package_root), activate=str(opts.activate),

@@ -78,6 +78,8 @@ int main(int argc, char** argv) {
       } else if (command == "STATUS") {
         const auto& info=last_info;
         std::cout<<"{\"reason\":"<<std::quoted(info.local_avoidance_reason)
+                 <<",\"dynamic_tracks\":"<<info.dynamic_tracks
+                 <<",\"dynamic_route_points\":"<<info.dynamic_route_points
                  <<",\"strategy\":"<<std::quoted(info.local_avoidance_strategy)
                  <<",\"search_attempts\":"<<info.local_search_attempts
                  <<",\"expanded\":"<<info.local_search_expanded

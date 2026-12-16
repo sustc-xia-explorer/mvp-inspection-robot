@@ -15,6 +15,7 @@
 #include <diagnostic_msgs/DiagnosticStatus.h>
 #include <diagnostic_msgs/KeyValue.h>
 #include <geometry_msgs/PoseStamped.h>
+#include <geometry_msgs/PolygonStamped.h>
 #include <geometry_msgs/Quaternion.h>
 #include <geometry_msgs/TransformStamped.h>
 #include <geometry_msgs/Twist.h>
@@ -46,6 +47,7 @@
 #include "neupan/execution_feedback.hpp"
 #include "neupan/obstacle_evidence.hpp"
 #include "neupan/proximity_stop.hpp"
+#include "dynamic_approach.hpp"
 
 namespace {
 
@@ -135,9 +137,16 @@ class NeuPANNode {
     local_route_pub_ = nh_.advertise<nav_msgs::Path>("/neupan_local_route", 1);
     if (confirm_obstacles_)
       confirmed_points_pub_=nh_.advertise<sensor_msgs::PointCloud2>("/neupan/confirmed_obstacles",1);
+    if (config.dynamic_avoidance.enabled) {
+      forecast_pub_=nh_.advertise<visualization_msgs::MarkerArray>("/neupan/dynamic_prediction",1);
+      motion_observer_=std::make_unique<neupan::DynamicPrediction>(config.dynamic_avoidance);
+      pnh_.param("dynamic_approach_speed",adapt_speed_,false);
+    }
     dune_markers_pub_ = nh_.advertise<visualization_msgs::MarkerArray>("/dune_point_markers", 1);
     nrmp_markers_pub_ = nh_.advertise<visualization_msgs::MarkerArray>("/nrmp_point_markers", 1);
     robot_marker_pub_ = nh_.advertise<visualization_msgs::Marker>("/robot_marker", 1);
+    footprint_pub_=nh_.advertise<geometry_msgs::PolygonStamped>("/neupan/footprint",1);
+    status_pub_=nh_.advertise<visualization_msgs::Marker>("/neupan/avoidance_status",1);
     arrive_pub_ = nh_.advertise<std_msgs::Bool>("/neupan_arrive", 1);
     diag_pub_ = nh_.advertise<diagnostic_msgs::DiagnosticArray>("/neupan_diagnostics", 1);
     scan_sub_ = nh_.subscribe<sensor_msgs::LaserScan>(
@@ -297,6 +306,7 @@ class NeuPANNode {
       proximity_stop_.hold();std_msgs::Bool hold;hold.data=true;proximity_pub_.publish(hold);
     }
     publishArrive(false);
+    if (have_state_) publishStatus("HOLD",why,true);
     ROS_WARN_THROTTLE(1.0, "%s", why);
   }
 
@@ -374,6 +384,17 @@ class NeuPANNode {
     const bool motion_allowed=!motion_enable_configured_ || motion_enabled_;
     if (!motion_allowed) planner_->resetCommandHistory();
     neupan::NeuPANPlanner::Info info;
+    // Use the public tracker on the exact same time-stamped observations.
+    // Its output is read-only here and never substituted for sensor returns.
+    const neupan::DynamicPrediction::Output* motion=nullptr;
+    if (motion_observer_) {
+      motion=&motion_observer_->update(obstacle_points_,last_scan_time_.toSec());
+      if (adapt_speed_) {
+        approach_.update(planner_->config(),robot_state_,obstacle_points_,motion->velocities,
+                         latest_applied_command_.x(),command_dt);
+        planner_->setReferenceSpeed(approach_.reference);
+      }
+    }
     const neupan::Vec2 action =
         planner_->forward(robot_state_, obstacle_points_, info);
     last_plan_ms_ = (ros::WallTime::now()-tick).toSec()*1000.;
@@ -436,8 +457,11 @@ class NeuPANNode {
     emergency_pub_.publish(emergency);
     vel_pub_.publish(twist);
     publishArrive(info.arrive && output.cwiseAbs().maxCoeff() < 1e-10);
-    updateStall(twist, !motion_allowed || info.arrive || (planner_->isDualAckermann() && info.motion_phase!="forward_tracking"));
+    updateStall(twist, !motion_allowed || info.arrive || (planner_->isDualAckermann() &&
+        info.motion_phase!="forward_tracking" && info.motion_phase!="local_avoidance_recovering"));
     publishDiagnostics(info, twist);
+    if (motion && forecast_pub_.getNumSubscribers()>0)
+      publishForecast(*motion,info.dynamic_tracks);
 
     if (info.opt_s.cols() > 0) plan_pub_.publish(matToPath(info.opt_s));
     if (info.ref_s.cols() > 0) ref_state_pub_.publish(matToPath(info.ref_s));
@@ -509,7 +533,7 @@ class NeuPANNode {
       st.message="waiting for observed rotation clearance";
     } else if (info.local_avoidance_blocked && info.solved) {
       st.level=diagnostic_msgs::DiagnosticStatus::WARN;
-      st.message="no feasible local detour";
+      st.message=info.local_avoidance_strategy=="yield" ? info.local_avoidance_reason : "no feasible local detour";
     } else if (stalled_ || consecutive_unsolved_ > solver_fail_grace_) {
       st.level = diagnostic_msgs::DiagnosticStatus::ERROR;
       st.message = stalled_ ? "stalled" : "solver failing";
@@ -521,6 +545,25 @@ class NeuPANNode {
       st.message = planner_->isDualAckermann() ? info.motion_phase : (info.arrive ? "arrived" : "tracking");
     }
 
+    std::string state="tracking",reason;
+    if (info.arrive) state="arrived";
+    else if (motion_enable_configured_ && !motion_enabled_) state="disabled";
+    else if (info.stop || info.motion_phase=="proximity_stop_wait") {
+      state="waiting";reason="proximity_stop";
+    } else if (!info.solved && info.opt_s.cols()>0) {
+      state="solver_failure";reason=std::to_string(info.solver_status);
+    } else if (info.local_avoidance_blocked) {
+      state="waiting";reason=info.local_avoidance_reason;
+    } else if (info.motion_phase=="await_rotation_clearance") {
+      state="waiting";reason="rotation_clearance";
+    } else if (stalled_) state="stalled";
+    else if (info.motion_phase=="local_avoidance_recovering") state="recovering";
+    else if (info.observing) state="observing";
+    else if (info.bypassing) state="passing_stopped";
+    else if (info.passage_speed_limit>0.) state="passage";
+    else if (info.local_avoidance_active) state="detour";
+    else if (info.braking) state="braking";
+    publishStatus(state,reason,info.stop || state=="waiting" || st.level!=0);
     const auto kv = [&](const char* k, const std::string& v) {
       diagnostic_msgs::KeyValue e;
       e.key = k;
@@ -565,6 +608,23 @@ class NeuPANNode {
     kv("local_search_expanded",std::to_string(info.local_search_expanded));
     kv("local_search_bounds_rejected",std::to_string(info.local_search_bounds_rejected));
     kv("local_route_heading_error",std::to_string(info.local_route_heading_error));
+    kv("dynamic_tracks",std::to_string(info.dynamic_tracks));
+    kv("dynamic_route_points",std::to_string(info.dynamic_route_points));
+    kv("crossing_conflict",info.crossing_conflict ? "true" : "false");
+    kv("crossing_clear_frames",std::to_string(info.crossing_clear_frames));
+    kv("close_crossing_pause",info.yielding_stopped ? "true" : "false");
+    kv("observing_crossing",info.observing ? "true" : "false");
+    kv("passing_stopped",info.bypassing ? "true" : "false");
+    kv("oncoming_separated",info.oncoming ? "true" : "false");
+    kv("observation_gap_m",std::to_string(info.observation_gap));
+    kv("observation_limit_mps",std::to_string(info.observation_limit));
+    kv("solved_zero_seconds",std::to_string(info.solved_zero_seconds));
+    kv("passage_right_offset_m",std::to_string(info.passage_offset));
+    kv("passage_reference_mps",std::to_string(info.passage_speed_limit));
+    kv("passage_side_clearance_m",std::to_string(info.passage_side_clearance));
+    kv("passage_margin_m",std::to_string(info.passage_margin));
+    kv("approach_reference",std::to_string(adapt_speed_ ? approach_.reference : planner_->config().ref_speed));
+    kv("approach_limited",adapt_speed_ && approach_.reference+1e-6<planner_->config().ref_speed ? "true" : "false");
     kv("kinematics", neupan::kinematicsName(planner_->robot().kinematics));
     kv("max_forward_speed",std::to_string(planner_->config().max_speed(0)));
     kv("reference_speed",std::to_string(planner_->config().ref_speed));
@@ -578,6 +638,8 @@ class NeuPANNode {
     kv("execution_transient_samples",std::to_string(feedback_policy_.transientSamples()));
     kv("execution_fault_samples",std::to_string(feedback_fault_samples_));
     kv("motion_phase",info.motion_phase);
+    kv("avoidance_state",state);
+    kv("stop_reason",reason);
     kv("heading_error",std::to_string(info.heading_error));
     kv("rotation_clearance_known",info.rotation_clearance_known ? "true" : "false");
     kv("jerk_boundary_recovery",info.jerk_boundary_recovery ? "true" : "false");
@@ -653,6 +715,7 @@ class NeuPANNode {
     const tf2::Transform scan_to_map(
         tf2::Quaternion(q.x, q.y, q.z, q.w), tf2::Vector3(t.x, t.y, t.z));
     last_scan_time_ = msg.header.stamp.isZero() ? ros::Time::now() : msg.header.stamp;
+    planner_->setObstacleTimestamp(last_scan_time_.toSec());
     scan_seen_ = true;
 
     const int n = static_cast<int>(msg.ranges.size());
@@ -836,6 +899,7 @@ class NeuPANNode {
     } else {
       planner_->setInitialPath(std::move(points));
       planner_->reset(false);
+      resetObserver();
     }
     publishArrive(false);
   }
@@ -850,6 +914,7 @@ class NeuPANNode {
                          "initial path update from waypoints");
     planner_->setWaypoints(wps);
     planner_->reset(false);
+    resetObserver();
     publishArrive(false);
   }
 
@@ -862,6 +927,7 @@ class NeuPANNode {
                 goal(1), goal(2));
     planner_->updateInitialPathFromGoal(robot_state_, goal);
     planner_->reset(false);
+    resetObserver();
   }
 
   nav_msgs::Path matToPath(const neupan::Mat3X& states) {
@@ -910,6 +976,66 @@ class NeuPANNode {
     ref_path_pub_.publish(msg);
   }
 
+  void resetObserver() {
+    if (motion_observer_) motion_observer_->reset();
+    approach_={};
+  }
+
+  // Draw the route buffer samples and displacement of each moving surface.
+  // Empty/arrived cycles clear the previous markers. Lifetime covers lost TF.
+  void publishForecast(const neupan::DynamicPrediction::Output& estimate,int count) {
+    using Marker=visualization_msgs::Marker;
+    visualization_msgs::MarkerArray array;
+    Marker m;
+    m.header.frame_id=map_frame_;
+    m.header.stamp=last_scan_time_;
+    m.action=Marker::DELETEALL;
+    array.markers.push_back(m);
+    m.action=Marker::ADD;
+    m.pose.orientation.w=1.;
+    m.lifetime=ros::Duration(std::min(.3,scan_timeout_));
+    m.color.r=.7f; m.color.g=.32f; m.color.b=1.f;
+    if (!count || estimate.moving_tracks!=count) {
+      forecast_pub_.publish(array);
+      return;
+    }
+    m.ns="predicted_route_buffer"; m.type=Marker::POINTS;
+    m.scale.x=m.scale.y=.025; m.color.a=.55f;
+    for (int i=obstacle_points_.cols();i<estimate.route_points.cols();++i) {
+      geometry_msgs::Point p;
+      p.x=estimate.route_points(0,i); p.y=estimate.route_points(1,i); p.z=.04;
+      m.points.push_back(p);
+    }
+    array.markers.push_back(m);
+    // Each moving cluster assigns the same velocity to all its returns.
+    // Draw one vector anchored at a measured point for each distinct flow.
+    std::vector<neupan::Vec2> drawn;
+    for (int i=0;i<estimate.velocities.cols();++i) {
+      const neupan::Vec2 shift=estimate.velocities.col(i)*planner_->config().dynamic_avoidance.horizon;
+      if (shift.norm()<=.015 || std::any_of(drawn.begin(),drawn.end(),
+          [&](const auto& prior){return prior.isApprox(shift);})) continue;
+      drawn.push_back(shift);
+      geometry_msgs::Point start,end;
+      start.x=obstacle_points_(0,i); start.y=obstacle_points_(1,i); start.z=.36;
+      end=start; end.x+=shift.x(); end.y+=shift.y();
+      m.id=static_cast<int>(drawn.size());
+      m.ns="predicted_displacement"; m.type=Marker::ARROW;
+      m.points={start,end}; m.color.a=1.f;
+      m.scale.x=.035; m.scale.y=.08; m.scale.z=std::min(.10,.4*shift.norm());
+      array.markers.push_back(m);
+      // Time samples on the scanned surface, from now to the route horizon.
+      m.ns="prediction_samples";m.type=Marker::SPHERE_LIST;
+      m.scale.x=m.scale.y=m.scale.z=.042;
+      m.points.clear();
+      for (int k=0;k<=4;++k) {
+        auto p=start;p.x+=shift.x()*k/4.;p.y+=shift.y()*k/4.;
+        m.points.push_back(p);
+      }
+      array.markers.push_back(m);
+    }
+    forecast_pub_.publish(array);
+  }
+
   void publishPointMarkers(
       const neupan::Mat2X& points,
       const ros::Publisher& pub,
@@ -937,6 +1063,23 @@ class NeuPANNode {
     pub.publish(arr);
   }
 
+  void publishStatus(const std::string& state,const std::string& reason,bool warn) {
+    if (!status_pub_.getNumSubscribers()) return;
+    visualization_msgs::Marker m;
+    m.header.frame_id=map_frame_;m.header.stamp=ros::Time::now();
+    m.type=visualization_msgs::Marker::TEXT_VIEW_FACING;
+    m.ns="avoidance";m.pose.orientation.w=1.;
+    m.pose.position.x=robot_state_.x();
+    m.pose.position.y=robot_state_.y()-.5*planner_->config().width-.35;
+    m.pose.position.z=.6;m.scale.z=.135;
+    m.color.r=warn ? 1.f : .58f;m.color.g=warn ? .64f : 1.f;
+    m.color.b=warn ? .25f : .95f;m.color.a=1.f;
+    m.lifetime=ros::Duration(.45);
+    m.text=state+(reason.empty() ? "" : " / "+reason);
+    m.text+=last_emergency_ ? " / emergency" : "";
+    status_pub_.publish(m);
+  }
+
   void publishRobotMarker() {
     const auto& cfg = planner_->config();
     visualization_msgs::Marker m;
@@ -954,6 +1097,17 @@ class NeuPANNode {
     m.pose.position.y = robot_state_(1);
     m.pose.orientation = yawToQuat(robot_state_(2));
     robot_marker_pub_.publish(m);
+    geometry_msgs::PolygonStamped body;
+    body.header=m.header;
+    const double c=std::cos(robot_state_.z()),s=std::sin(robot_state_.z());
+    for (int k=0;k<4;++k) {
+      const double x=(k==0 || k==3 ? .5 : -.5)*cfg.length;
+      const double y=(k<2 ? .5 : -.5)*cfg.width;
+      geometry_msgs::Point32 p;
+      p.x=robot_state_.x()+c*x-s*y;p.y=robot_state_.y()+s*x+c*y;p.z=.12;
+      body.polygon.points.push_back(p);
+    }
+    footprint_pub_.publish(body);
   }
 
   neupan::Vec2 last_output_ = neupan::Vec2::Zero();
@@ -982,6 +1136,9 @@ class NeuPANNode {
   tf2_ros::TransformListener tf_listener_;
 
   std::unique_ptr<neupan::NeuPANPlanner> planner_;
+  std::unique_ptr<neupan::DynamicPrediction> motion_observer_;
+  fw_mini::ApproachSpeed approach_;
+  bool adapt_speed_=false;
 
   std::string map_frame_, base_frame_, lidar_frame_;
   double marker_size_, marker_z_;
@@ -1013,7 +1170,8 @@ class NeuPANNode {
   std::deque<sensor_msgs::PointCloud2::ConstPtr> support_clouds_;
 
   ros::Publisher vel_pub_, plan_pub_, ref_state_pub_, ref_path_pub_, local_route_pub_,confirmed_points_pub_;
-  ros::Publisher dune_markers_pub_, nrmp_markers_pub_, robot_marker_pub_;
+  ros::Publisher dune_markers_pub_, nrmp_markers_pub_, robot_marker_pub_, forecast_pub_;
+  ros::Publisher footprint_pub_,status_pub_;
   ros::Publisher arrive_pub_, diag_pub_;
   ros::Subscriber scan_sub_, path_sub_, waypoints_sub_, goal_sub_,support_cloud_sub_;
   ros::Timer timer_;

@@ -1,0 +1,117 @@
+# 1.62 m aisle with shelving, a side crossing and 1.34 m pinch points.
+world:
+  width: 8.0
+  height: 6.0
+obstacles:
+- shape:
+    type: rectangle
+    length: 8
+    width: 0.1
+  pose:
+    x: 0
+    y: 2.95
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 8
+    width: 0.1
+  pose:
+    x: 0
+    y: -2.95
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.1
+    width: 6
+  pose:
+    x: -3.95
+    y: 0
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.1
+    width: 6
+  pose:
+    x: 3.95
+    y: 0
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 4.3
+    width: 0.12
+  pose:
+    x: -1.75
+    y: -0.87
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 2.5
+    width: 0.12
+  pose:
+    x: 2.65
+    y: -0.87
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: -2.15
+    y: -0.74
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: -0.05
+    y: -0.74
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: 2.38
+    y: -0.74
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 4.3
+    width: 0.12
+  pose:
+    x: -1.75
+    y: 0.87
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 2.5
+    width: 0.12
+  pose:
+    x: 2.65
+    y: 0.87
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: -2.15
+    y: 0.74
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: -0.05
+    y: 0.74
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 0.48
+    width: 0.14
+  pose:
+    x: 2.38
+    y: 0.74
+    yaw: 0.0

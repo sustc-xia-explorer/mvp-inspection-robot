@@ -52,7 +52,8 @@ class PAN {
   Output forward(Mat3X nom_s, Mat2X nom_u, const Mat3X& ref_s,
                  const Vec& ref_us, const Mat2X& points,
                  const Vec2* applied_command = nullptr, double command_dt = 0.0,
-                 const Vec2* applied_acceleration = nullptr);
+                 const Vec2* applied_acceleration = nullptr,
+                 const Mat2X* point_velocities = nullptr);
 
   void reset() { prev_.reset(); }
   NRMP& nrmp() { return nrmp_; }
@@ -62,7 +63,8 @@ class PAN {
     std::vector<Mat2X> point_flow, obs_points;
     std::vector<Mat22> R;
   };
-  PointFlow generatePointFlow(const Mat3X& nom_s, const Mat2X& points) const;
+  PointFlow generatePointFlow(const Mat3X& nom_s, const Mat2X& points,
+                             const Mat2X* point_velocities) const;
   bool stopCriteria(const Mat3X& nom_s, const Mat2X& nom_u,
                     const DUNE::Output* dune_out);
 

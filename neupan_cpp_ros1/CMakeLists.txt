@@ -53,6 +53,7 @@ catkin_install_python(PROGRAMS scripts/smoke_test.py scripts/simulation_test.py 
   scripts/command_guard.py scripts/fw_mini_bridge.py scripts/planar_kinematics.py
   scripts/hardware_command_guard.py scripts/fw_mini_hardware_bridge.py
   scripts/dual_ackermann_plant.py
+  scripts/dynamic_obstacles.py
   scripts/dual_ackermann_hardware.py
   scripts/dual_ackermann_global.py
   scripts/grid_astar.py scripts/occupancy_grid_world.py scripts/cloud_grid_mapping.py

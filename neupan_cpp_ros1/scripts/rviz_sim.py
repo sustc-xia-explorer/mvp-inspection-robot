@@ -6,6 +6,7 @@ import heapq
 import json
 import math
 from pathlib import Path
+import signal
 import sys
 import threading
 import time
@@ -15,6 +16,7 @@ import yaml
 # Also works through catkin's devel-space relay and after catkin install.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from planar_kinematics import PlanarPlant, control_difference
+from dynamic_obstacles import DynamicObstacles
 from simulation_test import (clearance, create_output_directory,
                              ray_range, rotate, sensor_pose)
 
@@ -71,6 +73,7 @@ class World:
         # for the true collision check, but never added to the static global
         # map or its A* route.
         self.live_circles = []
+        self.dynamic = DynamicObstacles(self.config.get('dynamic_obstacles'))
         self.nx, self.ny = math.ceil(self.width/self.resolution), math.ceil(self.height/self.resolution)
         self.prepare_footprint(self.planning_yaw)
         self.occupied, self.blocked = [], set()
@@ -135,8 +138,11 @@ class World:
         return result
 
     def live_scene(self):
-        return dict(circles=self.scene['circles']+self.live_circles,
+        return dict(circles=self.scene['circles']+self.live_circles+self.dynamic.circles(),
                     walls=self.scene['walls'])
+
+    def set_dynamic_time(self, elapsed, vehicle=None):
+        self.dynamic.update(elapsed, vehicle)
 
     def clearance(self, state):
         if self.point_clearance(*state[:2]) <= 0:
@@ -225,7 +231,9 @@ def run_ros():
     import tf2_ros
     from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, PointStamped, TransformStamped, Twist, TwistStamped
     from nav_msgs.msg import OccupancyGrid, Odometry, Path as ROSPath
-    from sensor_msgs.msg import LaserScan
+    from sensor_msgs.msg import LaserScan, PointField, PointCloud2
+    from sensor_msgs import point_cloud2
+    from std_msgs.msg import Header
     from std_msgs.msg import Bool
     from diagnostic_msgs.msg import DiagnosticArray
     from std_srvs.srv import Trigger, TriggerResponse
@@ -249,6 +257,9 @@ def run_ros():
             self.command, self.receipt = (0., 0.), 0.
             self.applied = (0., 0.)
             self.emergency = False
+            self.proximity_stop = False
+            self.dynamic_started = None
+            self.cloud_mode = bool(rospy.get_param('~pointcloud_input',False))
             self.diagnostic = {}
             self.max_acceleration = [0., 0.]
             self.goal, self.pending_goal, self.pending_pose = None, None, None
@@ -260,6 +271,8 @@ def run_ros():
             self.applied_pub = rospy.Publisher('applied_cmd_vel', TwistStamped, queue_size=1)
             self.coverage_pub=rospy.Publisher('rotation_clearance',Bool,queue_size=1)
             self.scan_pub = rospy.Publisher('scan', LaserScan, queue_size=1)
+            self.cloud_pub = rospy.Publisher('obstacle_cloud', PointCloud2, queue_size=1)
+            self.capability_pub = rospy.Publisher('proximity_guard_alive',Bool,queue_size=1)
             self.map_pub = rospy.Publisher('map', OccupancyGrid, queue_size=1, latch=True)
             self.obstacles_pub = rospy.Publisher('obstacles', MarkerArray, queue_size=1, latch=True)
             self.live_pub = rospy.Publisher('live_obstacles', MarkerArray, queue_size=1, latch=True)
@@ -268,6 +281,7 @@ def run_ros():
             self.trace_pub = rospy.Publisher('actual_path', ROSPath, queue_size=1)
             self.odom_pub = rospy.Publisher('odom', Odometry, queue_size=1)
             self.subs = [rospy.Subscriber('emergency_stop', Bool, self.on_emergency, queue_size=1),
+                         rospy.Subscriber('proximity_stop', Bool, self.on_proximity, queue_size=1),
                          rospy.Subscriber('diagnostics', DiagnosticArray, self.on_diagnostics, queue_size=1),
                          rospy.Subscriber('cmd_vel', Twist, self.on_command, queue_size=1),
                          rospy.Subscriber('goal', PoseStamped, self.on_goal, queue_size=1),
@@ -279,6 +293,10 @@ def run_ros():
             output = Path(rospy.get_param('~output', str(Path.home()/'neupan_sim_results/rviz'))).expanduser()
             self.output = create_output_directory(output)
             self.log = (self.output/'trajectory.csv').open('w', newline='')
+            self.dynamic_log = (self.output/'dynamic_obstacles.csv').open('w',newline='')
+            self.dynamic_writer = csv.DictWriter(self.dynamic_log,
+                fieldnames=['time','name','x','y','vx','vy','radius','height'])
+            self.dynamic_writer.writeheader()
             self.writer = csv.writer(self.log)
             self.writer.writerow(['wall_seconds', 'x', 'y', 'yaw', 'raw_vx' if self.omni else 'raw_v', 'raw_vy' if self.omni else 'raw_w',
                                   'applied_vx' if self.omni else 'applied_v',
@@ -287,7 +305,7 @@ def run_ros():
                                   'solved','solver_status','planner_ms','control_speed','control_direction',
                                   'active','acknowledged','goal_x','goal_y','goal_distance']+
                                  (['motion_phase','steering_alignment']+['steer_'+str(i) for i in range(4)]
-                                  if self.plant.model=='dual_ackermann' else []))
+                                  if self.plant.model=='dual_ackermann' else [])+['ros_stamp_ns'])
             (self.output/'planner.yaml').write_text(self.world.robot_file.read_text())
             (self.output/'scenario.yaml').write_text(self.world.scenario_file.read_text())
             (self.output/'map.yaml').write_text(self.world.map_file.read_text())
@@ -300,8 +318,10 @@ def run_ros():
                 command_topic=rospy.resolve_name('cmd_vel')), indent=2)+'\n')
             self.started = time.monotonic()
             self.publish_static()
-            rospy.on_shutdown(self.close)
             rospy.loginfo('FW-mini simulation ready. Use RViz 2D Nav Goal. Results: %s', self.output)
+
+        def on_proximity(self, msg):
+            with self.lock:self.proximity_stop=msg.data
 
         def on_emergency(self, msg):
             with self.lock:
@@ -372,15 +392,23 @@ def run_ros():
         def publish_live_obstacles(self):
             stamp = rospy.Time.now()
             array = MarkerArray()
-            for i, (x, y, radius) in enumerate(self.world.live_circles):
+            clear = self.marker(0,Marker.CYLINDER,stamp,'live_obstacles')
+            clear.action=Marker.DELETEALL
+            array.markers.append(clear)
+            for i, (x, y, radius) in enumerate(self.world.live_circles+self.world.dynamic.circles()):
                 marker = self.marker(i, Marker.CYLINDER, stamp, 'live_obstacles')
                 marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, .15
                 marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, .3
                 marker.color.r, marker.color.g, marker.color.b, marker.color.a = 1., .15, .1, .95
                 array.markers.append(marker)
-            if not array.markers:
-                marker = self.marker(0, Marker.CYLINDER, stamp, 'live_obstacles')
-                marker.action = Marker.DELETE
+            from geometry_msgs.msg import Point
+            for i,disc in enumerate(self.world.dynamic.discs):
+                marker=self.marker(i,Marker.LINE_STRIP,stamp,'dynamic_centre_bounds')
+                x0,x1,y0,y1=disc.bounds
+                marker.points=[Point(x=x,y=y,z=.01) for x,y in
+                               [(x0,y0),(x1,y0),(x1,y1),(x0,y1),(x0,y0)]]
+                marker.scale.x=.015
+                marker.color.r,marker.color.g,marker.color.b,marker.color.a=.5,.5,1.,.55
                 array.markers.append(marker)
             self.live_pub.publish(array)
 
@@ -478,9 +506,16 @@ def run_ros():
             status.scale.z = .15
             status.color.r, status.color.g, status.color.b = 1., 1., 1.
             label = ('COLLISION: RESET POSE' if self.collided else 'ARRIVED' if self.arrived else
+                     'WAITING FOR CLEARANCE' if self.active and
+                     self.diagnostic.get('local_avoidance_blocked')=='true' else
+                     'DETOUR' if self.active and self.diagnostic.get('local_avoidance_active')=='true' else
                      'TRACKING' if self.active else 'SET 2D NAV GOAL')
             status.text = ('{}\nvx={:.2f} vy={:.2f} clearance={:.2f}m' if self.omni else
                            '{}\nv={:.2f} w={:.2f} clearance={:.2f}m').format(label, v, w, gap)
+            if self.world.dynamic.discs:
+                status.pose.position.y += .66
+                status.text += '\ntracks={} replans={}'.format(
+                    self.diagnostic.get('dynamic_tracks',0), self.diagnostic.get('local_avoidance_replans',0))
             array.markers.append(status)
             goal = self.marker(3, Marker.SPHERE, stamp)
             if self.goal:
@@ -498,20 +533,28 @@ def run_ros():
                     return
                 self.log.flush()
                 self.log.close()
+                self.dynamic_log.close()
                 summary = dict(collision_count=self.collisions, min_true_clearance=self.min_clearance,
                                goals=self.goal_history, final_pose=self.state, arrived=self.arrived,
                                max_normal_acceleration=self.max_acceleration[0],
                                **({'max_normal_direction_rate': self.max_acceleration[1]} if self.omni else
                        {'max_normal_angular_acceleration': self.max_acceleration[1]}),
                                kinematics=self.plant.model,
+                               dynamic_seed=self.world.dynamic.seed,
+                               dynamic_obstacle_count=len(self.world.dynamic.discs),
+                               pointcloud_input=self.cloud_mode,
                                note='Ideal kinematic plant. Collision is latched and requires a pose reset.')
                 (self.output/'summary.json').write_text(json.dumps(summary, indent=2)+'\n')
+                if getattr(self.world.dynamic, 'events', None):
+                    (self.output/'trigger_events.json').write_text(
+                        json.dumps(self.world.dynamic.events, indent=2, ensure_ascii=False)+'\n')
 
         def run(self):
             hz, scan_hz = float(self.world.config.get('update_rate', 50)), float(self.world.config['sensor']['rate'])
-            rate, previous, last_scan = rospy.Rate(hz), time.monotonic(), 0.
+            rate, previous = rospy.Rate(hz), time.monotonic()
+            next_scan = previous
             auto_goal = rospy.get_param('~auto_goal', False)
-            while not rospy.is_shutdown():
+            while not stopping and not rospy.is_shutdown():
                 now = time.monotonic()
                 dt, previous = min(now-previous, .1), now
                 with self.lock:
@@ -544,6 +587,7 @@ def run_ros():
                                 raise ValueError('Reset pose after collision before selecting another goal')
                             route = self.world.route(self.state, pending)
                             self.goal, self.active = tuple(pending), True
+                            if self.dynamic_started is None:self.dynamic_started=now
                             self.goal_history.append(dict(goal=self.goal, wall_seconds=now-self.started, status='tracking'))
                             (self.output/'goal_{:03d}_path.json'.format(len(self.goal_history))).write_text(
                                 json.dumps(route)+'\n')
@@ -562,9 +606,15 @@ def run_ros():
                     if not math.isfinite(v) or not math.isfinite(w):
                         v, w = 0., 0.
                     self.applied = self.plant.apply((v, w), self.state[2], max(dt, 1e-6),
-                                                    self.collided or self.emergency)
+                                                    self.collided or self.emergency or self.proximity_stop)
                     v, w = self.applied
-                    for _ in range(5):
+                    for substep in range(5):
+                        elapsed=0. if self.dynamic_started is None else max(0.,now-self.dynamic_started)
+                        self.world.set_dynamic_time(
+                            max(self.world.dynamic.time,elapsed-dt+(substep+1)*dt/5),
+                            vehicle=dict(x=self.state[0], y=self.state[1],
+                                         yaw=self.state[2], v=float(v),
+                                         t=elapsed))
                         candidate = self.plant.integrate(self.state, (v, w), dt/5)
                         gap = self.world.clearance(candidate)
                         self.min_clearance = min(self.min_clearance, gap)
@@ -587,14 +637,19 @@ def run_ros():
                     else:
                         applied.twist.angular.z = w
                     self.applied_pub.publish(applied)
+                    self.capability_pub.publish(Bool(data=True))
                     self.publish_state(stamp, v, w, self.world.clearance(self.state))
                     if self.plant.model=='dual_ackermann':
                         # Simulator-only STATIC map certificate for the complete
                         # swept circle, not an inference from the front scan.
                         known=self.world.point_clearance(*self.state[:2])-self.world.radius>=.10
+                        known=known and all(math.dist(self.state[:2],d.position)-d.radius-self.world.radius>=.10
+                                            for d in self.world.dynamic.discs)
                         self.coverage_pub.publish(Bool(data=known))
-                    if now-last_scan >= 1/scan_hz:
-                        last_scan = now
+                    if now >= next_scan:
+                        # Keep the configured sensor cadence across timer jitter.
+                        # A missed period skips a frame, never a burst of stale scans.
+                        next_scan += (1+int((now-next_scan)*scan_hz))/scan_hz
                         ranges, _ = self.world.scan(self.state)
                         scan = LaserScan()
                         scan.header.stamp, scan.header.frame_id = stamp, self.laser
@@ -603,7 +658,24 @@ def run_ros():
                         scan.angle_increment, scan.scan_time = (scan.angle_max-scan.angle_min)/(len(ranges)-1), 1/scan_hz
                         scan.range_min, scan.range_max = self.world.config['sensor']['range_min'], self.world.config['sensor']['range_max']
                         scan.ranges = ranges
-                        self.scan_pub.publish(scan)
+                        if self.cloud_mode:
+                            # Synthetic obstacle returns, already above the ground plane.
+                            # Three vertical samples at <=6 cm separation support each ray.
+                            points=[]
+                            for i,distance in enumerate(ranges):
+                                if not math.isfinite(distance):continue
+                                a=scan.angle_min+i*scan.angle_increment
+                                for height in (.08,.11,.14):
+                                    points.append((distance*math.cos(a),distance*math.sin(a),height,30.,1.))
+                            fields=[PointField(name=n,offset=4*i,datatype=PointField.FLOAT32,count=1)
+                                    for i,n in enumerate(('x','y','z','intensity','support'))]
+                            self.cloud_pub.publish(point_cloud2.create_cloud(
+                                Header(stamp=stamp,frame_id=self.laser),fields,points))
+                        else:self.scan_pub.publish(scan)
+                        if self.world.dynamic.discs:
+                            self.publish_live_obstacles()
+                            self.dynamic_writer.writerows(self.world.dynamic.rows())
+                            self.dynamic_log.flush()
                         pose_msg = self.path_message([self.state[:2]], stamp).poses[0]
                         pose_msg.pose.orientation.z, pose_msg.pose.orientation.w = math.sin(self.state[2]/2), math.cos(self.state[2]/2)
                         self.history.header = pose_msg.header
@@ -611,7 +683,7 @@ def run_ros():
                         self.trace_pub.publish(self.history)
                     rates = [abs(x)/max(dt,1e-6) for x in control_difference(
                         self.plant.control,previous_applied,self.world.robot)]
-                    stop_override = self.collided or self.emergency or pose is not None
+                    stop_override = self.collided or self.emergency or self.proximity_stop or pose is not None
                     if not stop_override:
                         self.max_acceleration = [max(a,b) for a,b in zip(self.max_acceleration, rates)]
                     if not self.log.closed:
@@ -624,12 +696,30 @@ def run_ros():
                             *(self.goal if self.goal else ('','')),
                             math.dist(self.state[:2],self.goal) if self.goal else '']+
                             ([self.diagnostic.get('motion_phase',''),int(self.plant.dual.aligning),*self.plant.dual.steering]
-                             if self.plant.model=='dual_ackermann' else []))
+                             if self.plant.model=='dual_ackermann' else [])+[stamp.to_nsec()])
                         self.log.flush()
                 rate.sleep()
 
-    rospy.init_node('world')
-    Simulation().run()
+    # Avoid running rospy teardown inside its own publish/transport locks.
+    # On signals, wait at most one normal loop until the shutdown path below.
+    stopping = False
+    def request_stop(signum, frame):
+        nonlocal stopping
+        stopping = True
+    rospy.init_node('world', disable_signals=True)
+    signal.signal(signal.SIGINT, request_stop)
+    signal.signal(signal.SIGTERM, request_stop)
+    simulation = Simulation()
+    # rospy shutdown hooks may interrupt a CSV write in the same thread.
+    # Finish the loop before flushing files, even on SIGINT during a scan.
+    try:
+        simulation.run()
+    except rospy.ROSInterruptException:
+        if not rospy.is_shutdown():
+            raise
+    finally:
+        simulation.close()
+        rospy.signal_shutdown('virtual chassis stopped')
 
 
 if __name__ == '__main__':

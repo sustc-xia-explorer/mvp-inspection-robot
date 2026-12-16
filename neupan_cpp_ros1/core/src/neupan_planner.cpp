@@ -104,9 +104,53 @@ void NeuPANPlanner::validate(const Config& c) {
       fail("local_avoidance requires continuous dual_ackermann curvature guidance");
     for (double v:{l.preview_distance,l.clearance_margin,l.maximum_offset,l.sample_spacing,l.replan_margin})
       if (!std::isfinite(v) || v<=0.) fail("invalid local_avoidance parameter");
+    if (!std::isfinite(l.fine_offset_step) ||
+        (l.fine_offset_step!=0. && (l.fine_offset_step<.02 || l.fine_offset_step>.15)))
+      fail("fine_offset_step must be zero or in [0.02,0.15] m");
+    if (!std::isfinite(l.passing_standoff) || (l.passing_standoff!=0. &&
+        (!c.dynamic_avoidance.enabled || l.passing_standoff<2.*c.length ||
+         l.passing_standoff>l.preview_distance-c.length)))
+      fail("passing_standoff must leave room to turn and requires dynamic tracking");
+    if (!std::isfinite(l.passage_width) || l.passage_width<0. ||
+        (l.passage_width>0. && (!c.dynamic_avoidance.enabled || l.passing_standoff>0. ||
+         l.passage_width<=c.width+2.*c.collision_threshold || l.passage_width>l.preview_distance ||
+         !std::isfinite(l.passage_speed) || l.passage_speed<=0. || l.passage_speed>c.ref_speed ||
+         !std::isfinite(l.passage_max_offset) || l.passage_max_offset<=0. || l.passage_max_offset>l.maximum_offset ||
+         !std::isfinite(l.passage_min_margin) || l.passage_min_margin<0. || l.passage_min_margin>l.replan_margin)))
+      fail("invalid passage dimensions, speed, margins or conflicting passing policies");
+    if (!std::isfinite(l.min_cruise_speed) || l.min_cruise_speed<0. ||
+        l.min_cruise_speed>c.ref_speed ||
+        (l.passage_width>0. && l.min_cruise_speed>l.passage_speed))
+      fail("min_cruise_speed must fit the reference and passage speed limits");
     if (l.sample_spacing>.1 || l.sample_spacing<.01 || l.preview_distance<1. ||
         l.preview_distance>8. || l.maximum_offset<.3 || l.maximum_offset>l.preview_distance || l.replan_margin>l.clearance_margin)
       fail("invalid local_avoidance sampling/preview/margins");
+  }
+  if (c.dynamic_avoidance.enabled) {
+    const auto& d=c.dynamic_avoidance;
+    if (!c.local_avoidance.enabled || c.kinematics!=Kinematics::DualAckermann)
+      fail("dynamic_avoidance requires dual_ackermann local_avoidance");
+    for (double v:{d.cluster_distance,d.max_cluster_radius,d.moving_speed,d.max_speed,d.velocity_alpha,
+                   d.horizon,d.uncertainty,d.uncertainty_growth,d.moving_hold,d.replan_interval,
+                   d.preview_distance,d.maximum_offset,d.history_horizon,d.static_match_distance})
+      if (!std::isfinite(v) || v<=0.) fail("invalid dynamic_avoidance parameter");
+    if (!std::isfinite(d.close_yield_hold) || d.close_yield_hold<0. ||
+        (d.close_yield_hold>0. && d.stationary_confirm<=0.) ||
+        !std::isfinite(d.stationary_confirm) || d.stationary_confirm<0. ||
+        (d.stationary_confirm>0. && (d.crossing_horizon<=0. ||
+         d.stationary_confirm<.4 || d.stationary_confirm>d.history_horizon ||
+         !std::isfinite(d.observation_speed) || d.observation_speed<.10 ||
+         d.observation_speed>c.ref_speed || !std::isfinite(d.observation_distance) ||
+         d.observation_distance<=c.collision_threshold || d.observation_distance>d.preview_distance)))
+      fail("invalid dynamic observation timing, range or speed");
+    if (d.velocity_alpha>1. || d.horizon>2. || d.max_speed>2. || d.replan_interval<.1 ||
+        !std::isfinite(d.crossing_horizon) || d.crossing_horizon<0. || d.crossing_horizon>3. ||
+        !std::isfinite(d.oncoming_side_buffer) || d.oncoming_side_buffer<0. ||
+        d.oncoming_side_buffer>d.uncertainty ||
+        d.release_frames<2 || d.release_frames>10 ||
+        d.preview_distance>8. || d.maximum_offset>d.preview_distance || d.history_horizon>2. ||
+        d.static_match_distance>d.cluster_distance || d.confirmation_frames<2 || d.confirmation_frames>10)
+      fail("dynamic_avoidance alpha/horizon/speed/replan bounds");
   }
 }
 
@@ -115,6 +159,7 @@ NeuPANPlanner::NeuPANPlanner(const Config& config)
       robot_(makeRobot(config)),
       ipath_(robot_, config.ref_speed, config.ipath),
       pan_(robot_, config.dune_checkpoint, config.adjust, config.pan),
+      dynamic_prediction_(config.dynamic_avoidance),
       ref_speed_(config.ref_speed),
       cur_vel_array_(Mat2X::Zero(2, config.receding)) {}
 
@@ -195,6 +240,13 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
     c.local_avoidance.replan_margin=a["replan_margin"].as<double>(.04);
     c.local_avoidance.maximum_offset=a["maximum_offset"].as<double>(1.6);
     c.local_avoidance.sample_spacing=a["sample_spacing"].as<double>(.05);
+    c.local_avoidance.fine_offset_step=a["fine_offset_step"].as<double>(0.);
+    c.local_avoidance.passing_standoff=a["passing_standoff"].as<double>(0.);
+    c.local_avoidance.passage_width=a["passage_width"].as<double>(0.);
+    c.local_avoidance.passage_speed=a["passage_speed"].as<double>(.10);
+    c.local_avoidance.passage_max_offset=a["passage_max_offset"].as<double>(.42);
+    c.local_avoidance.passage_min_margin=a["passage_min_margin"].as<double>(.02);
+    c.local_avoidance.min_cruise_speed=a["min_cruise_speed"].as<double>(0.);
   }
 
   if (const auto p = y["pan"]) {
@@ -203,6 +255,25 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
     c.pan.iter_threshold = p["iter_threshold"].as<double>(c.pan.iter_threshold);
     c.adjust.max_num = p["nrmp_max_num"].as<int>(c.adjust.max_num);
     c.dune_checkpoint = p["dune_checkpoint"].as<std::string>("");
+  }
+
+  if (const auto d=y["dynamic_avoidance"]) {
+    auto& l=c.dynamic_avoidance;l.enabled=d["enabled"].as<bool>(false);
+#define DYNAMIC_VALUE(field) l.field=d[#field].as<double>(l.field)
+    DYNAMIC_VALUE(cluster_distance);DYNAMIC_VALUE(max_cluster_radius);
+    DYNAMIC_VALUE(moving_speed);DYNAMIC_VALUE(max_speed);DYNAMIC_VALUE(velocity_alpha);
+    DYNAMIC_VALUE(horizon);DYNAMIC_VALUE(uncertainty);DYNAMIC_VALUE(uncertainty_growth);
+    DYNAMIC_VALUE(moving_hold);DYNAMIC_VALUE(replan_interval);
+    DYNAMIC_VALUE(preview_distance);DYNAMIC_VALUE(maximum_offset);
+    DYNAMIC_VALUE(history_horizon);
+    DYNAMIC_VALUE(static_match_distance);
+    DYNAMIC_VALUE(crossing_horizon);DYNAMIC_VALUE(oncoming_side_buffer);
+    DYNAMIC_VALUE(close_yield_hold);
+    DYNAMIC_VALUE(stationary_confirm);DYNAMIC_VALUE(observation_speed);
+    DYNAMIC_VALUE(observation_distance);
+    l.release_frames=d["release_frames"].as<int>(l.release_frames);
+    l.confirmation_frames=d["confirmation_frames"].as<int>(l.confirmation_frames);
+#undef DYNAMIC_VALUE
   }
 
   if (const auto a = y["adjust"]) {
@@ -250,40 +321,241 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
     return action;
   }
 
+  dynamic_clock_+=command_dt_>0. ? command_dt_ : cfg_.step_time;
+  const double stamp=std::isfinite(obstacle_stamp_) ? obstacle_stamp_ : dynamic_clock_;
+  const auto& prediction=dynamic_prediction_.update(points,stamp);
+  const auto& dynamic=cfg_.dynamic_avoidance;
+  const bool yield_enabled=dynamic.enabled && dynamic.crossing_horizon>0.;
+  const Vec2& executed=measured_motion_mode_ ? measured_motion_ : last_command_;
+  if (yield_enabled) {
+    // Use the unthrottled approach speed throughout the stop. Shrinking the
+    // lookahead as velocity tends to zero would cause stop/start chatter.
+    const double v=std::max({cfg_.ref_speed,executed(0),last_command_(0)});
+    const double a=cfg_.dual.braking_acceleration;
+    const double delay=cfg_.dual.reaction_time+cfg_.step_time+a/cfg_.dual.command_linear_jerk;
+    // A rejoin connector also has its own segment indices, even when the
+    // original detour flag has cleared. Never index the original with those.
+    const size_t section=dual_route_==original_dual_route_ ? dual_segment_ : original_dual_segment_;
+    const Vec2* segment=dynamic.stationary_confirm>0. && section+1<original_dual_route_.size()
+        ? &original_dual_route_[section] : nullptr;
+    crossing_guard_.update(prediction,stamp,state,cfg_.length,cfg_.width,
+        cfg_.collision_threshold+cfg_.local_avoidance.replan_margin,
+        v,v*delay+v*v/(2.*a),dynamic,segment,segment ? segment+1 : nullptr);
+    info.crossing_conflict=crossing_guard_.conflict();
+    info.yielding_stopped=crossing_guard_.yieldingStopped();
+    info.crossing_clear_frames=crossing_guard_.clearFrames();
+    info.observing=crossing_guard_.observing();
+    info.bypassing=crossing_guard_.bypassing();
+    info.oncoming=crossing_guard_.oncoming();
+    info.observation_gap=crossing_guard_.forwardGap();
+    if (info.observing || info.bypassing)
+      info.observation_limit=std::min(ref_speed_,dynamic.observation_speed);
+  }
+  const auto& route_points=yield_enabled ? crossing_guard_.routePoints() :
+      (dynamic.enabled ? prediction.route_points : points);
+  const bool moving=prediction.moving_tracks>0;
+  auto local_options=cfg_.local_avoidance;
+  bool moving_ahead=false;
+  if (moving) {
+    local_options.preview_distance=std::max(local_options.preview_distance,cfg_.dynamic_avoidance.preview_distance);
+    local_options.maximum_offset=std::max(local_options.maximum_offset,cfg_.dynamic_avoidance.maximum_offset);
+    const Vec2 forward(std::cos(state(2)),std::sin(state(2)));
+    for (const auto& center:prediction.moving_centers)
+      if ((center-state.head<2>()).dot(forward)>.05)
+        moving_ahead=true;
+  }
+  info.dynamic_tracks=prediction.moving_tracks;
+  info.dynamic_route_points=int(route_points.cols());
+
   InitialPath::NomRef nom = isDualAckermann() ? dualReference(state) :
       ipath_.generateNomRefState(state, cur_vel_array_, ref_speed_);
 
   bool local_blocked=false;
+  const bool was_waiting=local_waiting_;
+  const bool retry_stalled=yield_enabled && solved_zero_seconds_>=1.0 &&
+      dual_phase_==DualPhase::Drive && !was_waiting && local_retry_elapsed_>=.5-1e-8;
   LocalDetour repair;
+  const double dt=command_dt_>0. ? command_dt_ : cfg_.step_time;
+  // Follow a single smooth, side-biased lane. A distant return on the
+  // centreline is neither a request for a pull-over nor a static detour.
+  if (local_options.enabled && local_options.passage_width>0. &&
+      !local_avoidance_active_ && dual_phase_==DualPhase::Drive) {
+    if (passage_.active() && passage_.ahead(state)<-passage_.span) {
+      passage_={};passage_hold_distance_=0.;passage_clear_=0;
+      dual_route_=original_dual_route_;dual_segment_=original_dual_segment_;
+      nom=dualReference(state);
+    }
+    // Refresh the exit while approaching. Keep the committed side once
+    // steering into the lane so a passing person cannot flip it each scan.
+    const bool refresh=passage_.active() && passage_.ahead(state)>passage_.span;
+    if (refresh || (!passage_.active() && dual_segment_+1<dual_route_.size() &&
+                    dual_route_==original_dual_route_)) {
+      const size_t i=refresh ? original_dual_segment_ : dual_segment_;
+      const auto next=findPassage(state,original_dual_route_[i],original_dual_route_[i+1],
+          points,cfg_.length,cfg_.width,cfg_.collision_threshold,
+          robot_.dual.rollingCurvature(),local_options);
+      if (next.active() && (!refresh || (next.center-passage_.center).norm()<cfg_.length)) {
+        passage_=next;original_dual_segment_=i;
+        dual_route_=passageRoute(passage_,original_dual_route_,i,
+                                 local_options.sample_spacing,cfg_.length);
+        dual_segment_=0;nom=dualReference(state);
+      }
+    }
+  }
+  if (passage_.active()) {
+    info.passage_offset=passage_.offset;
+    if (passage_.ahead(state)<=passage_.span)
+      info.passage_speed_limit=std::min(ref_speed_,local_options.passage_speed);
+    // Test the current footprint plus reaction/braking travel. Only inward
+    // motion increases the stopping distance. An adjacent parallel pedestrian
+    // outside the strip must not trigger a second, wide avoidance manoeuvre.
+    const Vec2 forward(std::cos(state.z()),std::sin(state.z()));
+    const Vec2 left(-forward.y(),forward.x());
+    const double speed=std::max({executed(0),last_command_(0),local_options.passage_speed});
+    const double decel=cfg_.dual.braking_acceleration;
+    const double delay=cfg_.dual.reaction_time+cfg_.step_time+decel/cfg_.dual.command_linear_jerk;
+    // Only the soft buffer contracts in tight space. Account for the
+    // measured lateral offset and the projection of the yawed footprint.
+    info.passage_side_clearance=passage_.sideClearance(state,cfg_.length,cfg_.width);
+    const double room=std::clamp((info.passage_side_clearance-cfg_.collision_threshold)/cfg_.width,0.,1.);
+    info.passage_margin=local_options.passage_min_margin+
+        room*(local_options.replan_margin-local_options.passage_min_margin);
+    const double margin=cfg_.collision_threshold+info.passage_margin;
+    const double stop=.5*cfg_.length+margin+speed*delay+.5*speed*speed/decel;
+    double occupied=0.;
+    for (int i=0;i<points.cols();++i) {
+      const Vec2 rel=points.col(i)-state.head<2>();
+      const double x=rel.dot(forward);
+      if (x<0. || std::abs(rel.dot(left))>.5*cfg_.width+margin) continue;
+      const double closing=std::max(0.,-prediction.velocities.col(i).dot(forward));
+      const double reach=stop+closing*(delay+speed/decel);
+      if (x<=std::max(reach,passage_hold_distance_))
+        occupied=std::max(occupied,reach);
+    }
+    if (stamp<passage_stamp_ || stamp-passage_stamp_>.4 || !points.cols()) passage_clear_=0;
+    if (occupied>0.) {
+      passage_hold_distance_=std::max(passage_hold_distance_,occupied);passage_clear_=0;
+    } else if (passage_hold_distance_>0. && points.cols() && stamp>passage_stamp_+1e-7 &&
+               ++passage_clear_>=dynamic.release_frames) {
+      passage_hold_distance_=0.;passage_clear_=0;
+    }
+    passage_stamp_=stamp;
+  }
+  bool hold_bay=false;
+  if (local_options.passing_standoff>0. && !local_avoidance_active_ &&
+      dual_phase_==DualPhase::Drive && dual_segment_+1<dual_route_.size()) {
+    auto bay=findPassingBay(state,dual_route_[dual_segment_+1],points,cfg_.length,
+        cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),local_options);
+    if (!bay.approach.empty() && (bay_.approach.empty() ||
+        (bay_.opening-bay.opening).norm()>local_options.passing_standoff)) {
+      bay_=std::move(bay);bay_approach_=true;bay_wait_=bay_clear_=0.;
+      dual_route_=bay_.approach;dual_segment_=0;local_avoidance_side_=bay_.side;
+      local_avoidance_active_=true;++local_avoidance_replans_;
+      pan_.reset();nom=dualReference(state);
+    }
+  }
+  if (bay_approach_) {
+    // A single-file exit can look stationary until a person starts moving.
+    // Keep the previous global goal, and reconsider it from the pull-over pose.
+    const Vec2 offset=bay_.approach.back()-state.head<2>();
+    const bool reached=offset.norm()<cfg_.ipath.arrive_threshold ||
+        offset.dot(bay_.axis)<=cfg_.dual.corner_stop_distance;
+    if (reached) {
+      const Vec2 normal(-bay_.axis.y(),bay_.axis.x());
+      bool occupied=false,closing=false;
+      for (int i=0;i<points.cols();++i) {
+        const Vec2 rel=points.col(i)-bay_.opening;
+        if (std::abs(rel.dot(normal))>.5*cfg_.width+cfg_.collision_threshold ||
+            rel.dot(bay_.axis)>local_options.passing_standoff+cfg_.length ||
+            rel.dot(bay_.axis)<-local_options.passing_standoff-cfg_.length) continue;
+        occupied=true;
+        if (prediction.velocities.col(i).dot(bay_.axis)<-dynamic.moving_speed) closing=true;
+      }
+      bay_wait_=closing ? 0. : bay_wait_+dt;
+      bay_clear_=occupied || !points.cols() ? 0. : bay_clear_+dt;
+      // No indefinite right-of-way claim for an object that never moves.
+      // After motion settles, a new collision-checked route is still required.
+      hold_bay=bay_clear_<dynamic.replan_interval && bay_wait_<dynamic.moving_hold;
+      if (!hold_bay) {
+        bay_approach_=false;local_retry_elapsed_=.5;
+        dual_route_=original_dual_route_;dual_segment_=original_dual_segment_;
+        dual_phase_=DualPhase::Drive;dual_corner_pending_=false;
+        pan_.reset();nom=dualReference(state);
+      }
+    }
+  }
   const bool stale_detour_heading=local_avoidance_active_ &&
       (dual_phase_==DualPhase::BrakeToTurn || dual_phase_==DualPhase::AwaitCoverage);
-  if (isDualAckermann() && cfg_.local_avoidance.enabled &&
+  if (passage_.active() && passage_hold_distance_>0.) {
+    local_blocked=local_waiting_=true;
+    repair.reason="passage_braking_distance";repair.strategy="yield";
+  } else if (hold_bay) {
+    local_blocked=local_waiting_=true;
+    repair.reason="passage_occupied";repair.strategy="yield";
+  } else if (yield_enabled && crossing_guard_.waiting() && dual_phase_==DualPhase::Drive) {
+    local_blocked=local_waiting_=true;
+    repair.reason=info.yielding_stopped ? "close_crossing_pause" :
+                  info.crossing_conflict ? "crossing_occupied" : "crossing_clearance_check";
+    repair.strategy="yield";
+    local_retry_elapsed_=.5;
+  } else if (passage_.active() && !retry_stalled) {
+    local_waiting_=false;
+    local_retry_elapsed_+=dt;
+    repair.strategy="passage_lane";
+  } else if (isDualAckermann() && cfg_.local_avoidance.enabled &&
       (dual_phase_==DualPhase::Drive || stale_detour_heading)) {
+    if (retry_stalled) {
+      // A solved zero command on a supposedly clear path can indicate a
+      // mismatch between the replanning buffer and the optimizer's preferred
+      // clearance. Recheck with the latter and reconnect from the actual pose.
+      local_options.replan_margin=std::clamp(cfg_.adjust.d_max-cfg_.collision_threshold,
+          local_options.replan_margin,local_options.clearance_margin);
+      pan_.reset();cur_vel_array_.setZero();nom=dualReference(state);
+    }
     local_retry_elapsed_+=command_dt_>0. ? command_dt_ : cfg_.step_time;
-    const bool retry=!local_waiting_ || local_retry_elapsed_>=.5-1e-8;
-    repair=proposeLocalDetour(state,dual_route_,dual_segment_,points,
+    const double retry_interval=moving ? cfg_.dynamic_avoidance.replan_interval : .5;
+    const bool retry=!local_waiting_ || local_retry_elapsed_>=retry_interval-1e-8;
+    repair=proposeLocalDetour(state,dual_route_,dual_segment_,route_points,
         cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
-        cfg_.local_avoidance,local_avoidance_side_,false);
+        local_options,local_avoidance_side_,false);
+    if (bay_approach_ && !repair.blocked) repair.strategy="passing_bay";
     // Keep the original path immutable. Once a detour has served its purpose,
     // reconnect to it instead of recursively repairing an obsolete detour.
-    if (local_avoidance_active_ && local_retry_elapsed_>=.5-1e-8) {
-      const auto rejoin=reconnectLocalRoute(state,original_dual_route_,original_dual_segment_,points,
+    // A newly confirmed blocker invalidates a small approach correction.
+    // Search from the original reference before trying to rejoin across
+    // the obstruction. Otherwise the rejoin can begin with a long straight
+    // section and postpone steering even with a feasible smooth bow.
+    const bool stopped_blocker=info.bypassing && repair.blocked;
+    if (!bay_approach_ && !stopped_blocker &&
+        (retry_stalled || (local_avoidance_active_ && !moving_ahead)) &&
+        local_retry_elapsed_>=.5-1e-8) {
+      const auto rejoin=reconnectLocalRoute(state,original_dual_route_,original_dual_segment_,route_points,
           cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
-          cfg_.local_avoidance,robot_.dual.corner_angle,!repair.blocked);
+          local_options,robot_.dual.corner_angle,!repair.blocked);
       original_dual_segment_=rejoin.original_segment;
       if (rejoin.changed) {
         // A still-usable detour is released after two clear checks 0.5 s
         // apart. Once rejoined it is no longer "active", preventing repeated
         // rejoining of equally good references. A blocked detour retries now.
         ++local_original_clear_samples_;
-        if (repair.blocked || local_original_clear_samples_>=2) repair=rejoin;
+        if (retry_stalled || repair.blocked || local_original_clear_samples_>=(moving ? 4 : 2)) repair=rejoin;
       } else local_original_clear_samples_=0;
       local_retry_elapsed_=0.;
     }
     if (!repair.changed && repair.blocked && retry) {
-      repair=proposeLocalDetour(state,dual_route_,dual_segment_,points,
-          cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
-          cfg_.local_avoidance,local_avoidance_side_,true);
+      // A moving reference must not accumulate bows around older bows. Seed
+      // a fresh repair from the immutable global reference before recovering
+      // the current detour. DUNE/NRMP still optimize every emitted command.
+      // Do not spend the search budget twice on an identical segment.
+      if ((moving || stopped_blocker) && !original_dual_route_.empty() &&
+          (original_dual_segment_!=dual_segment_ || original_dual_route_!=dual_route_))
+        repair=proposeLocalDetour(state,original_dual_route_,original_dual_segment_,route_points,
+            cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
+            local_options,local_avoidance_side_,true);
+      if (!repair.changed)
+        repair=proposeLocalDetour(state,dual_route_,dual_segment_,route_points,
+            cfg_.length,cfg_.width,cfg_.collision_threshold,robot_.dual.rollingCurvature(),
+            local_options,local_avoidance_side_,true);
       last_local_search_=repair;local_retry_elapsed_=0.;
     } else if (repair.blocked && !retry) {
       const double heading=repair.heading_error;
@@ -292,6 +564,8 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
       repair.bounds_rejected=0;repair.strategy="retry_deferred";
     }
     if (repair.changed) {
+      passage_={};passage_hold_distance_=0.;passage_clear_=0;
+      bay_approach_=false;
       dual_route_=repair.route;dual_segment_=0;local_avoidance_side_=repair.side;
       local_avoidance_active_=repair.strategy!="original_quintic" && repair.strategy!="original_hybrid";
       ++local_avoidance_replans_;pan_.reset();local_retry_elapsed_=0.;
@@ -304,17 +578,27 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
       nom=dualReference(state);
     } else if (repair.blocked) {
       local_blocked=true;
-      for (int t=0;t<nom.ref_s.cols();++t) nom.ref_s.col(t)=state;
-      nom.ref_us.setZero();
     }
     local_waiting_=local_blocked;
+  }
+  if (local_blocked) {
+    for (int t=0;t<nom.ref_s.cols();++t) nom.ref_s.col(t)=state;
+    nom.ref_us.setZero();
+    recovering_=false;
+  } else if (yield_enabled && was_waiting && dual_phase_==DualPhase::Drive) {
+    // Drop the stopped nominal once. Preserve issued commands, acceleration,
+    // measured motion and all independent proximity protections.
+    recovering_=true;pan_.reset();cur_vel_array_.setZero();nom=dualReference(state);
+  } else if (recovering_ && executed(0)>=.05 && std::abs(dual_heading_error_)<=std::acos(-1.)/18.) {
+    recovering_=false;
   }
 
   const PAN::Output out =
       pan_.forward(nom.nom_s, nom.nom_u, nom.ref_s, nom.ref_us, points,
           cfg_.enforce_command_acceleration ? &last_command_ : nullptr,
           command_dt_ > 0 ? command_dt_ : cfg_.step_time,
-          isDualAckermann() ? (measured_motion_mode_ ? &issued_acceleration_ : &applied_acceleration_) : nullptr);
+          isDualAckermann() ? (measured_motion_mode_ ? &issued_acceleration_ : &applied_acceleration_) : nullptr,
+          cfg_.dynamic_avoidance.enabled ? &prediction.velocities : nullptr);
 
   cur_vel_array_ = out.opt_u;
 
@@ -339,6 +623,15 @@ Vec2 NeuPANPlanner::forward(const Vec3& state, const Mat2X& points,
     info.local_route_heading_error=repair.heading_error;
     if (local_blocked) info.motion_phase="local_avoidance_waiting";
     if (local_blocked) info.braking=true;
+    if (recovering_ && dual_phase_==DualPhase::Drive)
+      info.motion_phase="local_avoidance_recovering";
+    if (yield_enabled) {
+      const bool stuck=out.solved && out.min_distance>=cfg_.collision_threshold &&
+          !local_blocked && dual_phase_==DualPhase::Drive &&
+          std::abs(executed(0))<.01 && std::abs(out.opt_u(0,0))<.01;
+      solved_zero_seconds_=stuck ? solved_zero_seconds_+(command_dt_>0.?command_dt_:cfg_.step_time) : 0.;
+      info.solved_zero_seconds=solved_zero_seconds_;
+    }
   }
 
   if (out.min_distance < cfg_.collision_threshold) {
@@ -467,6 +760,8 @@ void NeuPANPlanner::reset(bool reset_command) {
   cur_vel_array_.setZero();
   if (reset_command) resetCommandHistory();
   clearDualPath();
+  dynamic_prediction_.reset();dynamic_clock_=0.;
+  obstacle_stamp_=std::numeric_limits<double>::quiet_NaN();
 }
 
 const char* NeuPANPlanner::dualPhaseName() const {
@@ -627,6 +922,10 @@ InitialPath::NomRef NeuPANPlanner::dualReference(const Vec3& state) {
   const Vec2 start=dual_route_[segment],delta=dual_route_[segment+1]-start;
   Vec2 reference=start+std::clamp((xy-start).dot(delta)/delta.squaredNorm(),0.,1.)*delta;
   double speed=ref_speed_;
+  if (crossing_guard_.observing() || crossing_guard_.bypassing())
+    speed=std::min(speed,cfg_.dynamic_avoidance.observation_speed);
+  if (passage_.active() && passage_.ahead(state)<=passage_.span)
+    speed=std::min(speed,cfg_.local_avoidance.passage_speed);
   const double stop_distance=(xy-dual_route_[segment+1]).norm();
   if (sharp(segment)) {
     // Include acceleration slew and one control period in the braking envelope;

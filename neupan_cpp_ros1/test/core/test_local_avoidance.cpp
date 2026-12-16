@@ -41,6 +41,110 @@ TEST(LocalAvoidance, ClearNarrowCorridorIsNotBlockedByDesiredExtraBuffer) {
   EXPECT_NEAR(result.clearance,.47,1e-9);
 }
 
+TEST(LocalAvoidance, SmallCorrectionFitsOffsetEightyCentimetreOpening) {
+  auto o=options();o.clearance_margin=.14;o.fine_offset_step=.04;
+  Mat2X obstacles(2,240);
+  // Two r=0.20 m surfaces, opening centred 0.12 m above the original route.
+  obstacles.leftCols(120)=circle(2.,-.48);
+  obstacles.rightCols(120)=circle(2.,.72);
+  const auto r=proposeLocalDetour(Vec3::Zero(),global,0,obstacles,.495,.36,.1,2.6671937,o);
+  ASSERT_TRUE(r.changed)<<r.reason;
+  EXPECT_EQ(r.strategy,"fine_bow");
+  EXPECT_GE(r.clearance,.18);
+  EXPECT_LE(r.clearance,.221);
+  EXPECT_TRUE(r.route.back().isApprox(global.back()));
+}
+
+TEST(LocalAvoidance, YieldOnApproachOnlyForOccupiedSingleFilePassage) {
+  auto o=options();o.passing_standoff=1.6;
+  Mat2X input(2,360);
+  input.leftCols(120)=circle(2.55,-.65,.25);
+  input.middleCols(120,120)=circle(2.55,.65,.25);
+  input.rightCols(120)=circle(4.,-.05,.18);
+  auto bay=[&](const Mat2X& p) {
+    return findPassingBay(Vec3::Zero(),Vec2(5.6,0.),p,.495,.36,.1,2.6671937,o);
+  };
+  EXPECT_TRUE(bay(input.leftCols(240)).approach.empty());
+  auto choice=bay(input);
+  ASSERT_FALSE(choice.approach.empty());
+  const auto& target=choice.approach.back();
+  EXPECT_GT(std::abs(target.y()),.5);
+  EXPECT_LT(target.x(),2.55-.99);
+  o.passing_standoff=0.;
+  EXPECT_TRUE(bay(input).approach.empty());
+  o.passing_standoff=1.6;
+  input.leftCols(120)=circle(2.55,-1.,.25);
+  input.middleCols(120,120)=circle(2.55,1.,.25);
+  EXPECT_TRUE(bay(input).approach.empty());
+}
+
+TEST(LocalAvoidance, PassageUsesActualWidthAndExitRoom) {
+  auto o=options();o.passage_width=1.90;
+  Mat2X input(2,360);
+  const std::vector<Vec2> original{{0.,0.},{5.6,0.}};
+  auto detect=[&](double width,double chair) {
+    input.leftCols(120)=circle(2.8,-.5*width-.2,.2);
+    input.middleCols(120,120)=circle(2.8,.5*width+.2,.2);
+    input.rightCols(120)=circle(3.7,chair,.16);
+    return findPassage(Vec3::Zero(),original.front(),original.back(),input,
+                       .495,.36,.1,2.6671937,o);
+  };
+  const auto narrow=detect(1.50,0.),wide=detect(1.80,0.);
+  ASSERT_TRUE(narrow.active());ASSERT_TRUE(wide.active());
+  EXPECT_NEAR(narrow.offset,.285,.003);
+  EXPECT_NEAR(wide.offset,.36,.003);
+  EXPECT_LT(detect(1.5,-.78).offset,0.);
+  EXPECT_GT(detect(1.5,.78).offset,0.);
+  EXPECT_FALSE(detect(2.30,0.).active());
+  const auto path=passageRoute(narrow,original,0,o.sample_spacing,.495);
+  EXPECT_TRUE(path.front().isApprox(original.front()));
+  EXPECT_TRUE(path.back().isApprox(original.back()));
+  for (const auto& point:path) {
+    EXPECT_LE(point.y(),1e-8);
+    EXPECT_GE(point.y(),-narrow.offset-1e-8);
+  }
+  EXPECT_LT(narrow.sideClearance(Vec3(2.8,-.25,.15),.495,.36),
+            narrow.sideClearance(Vec3(2.8,-.25,0.),.495,.36));
+}
+
+TEST(LocalAvoidance, PassageDoesNotParkForDistantReturnAndNeedsFreshClearance) {
+  auto planner=NeuPANPlanner::fromYaml(std::string(NEUPAN_CONFIG_DIR)+
+      "/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v5.yaml",
+      std::string(NEUPAN_MODEL_DIR)+"/fw_mini.bin");
+  planner.setInitialPath({{0.,0.,0.,1.},{5.6,0.,0.,1.}});
+  Mat2X input(2,360);
+  input.leftCols(120)=circle(2.8,-.95,.2);
+  input.middleCols(120,120)=circle(2.8,.95,.2);
+  input.rightCols(120)=circle(3.9,0.,.18);
+  NeuPANPlanner::Info info;
+  auto step=[&](double t,Vec3 pose) {
+    planner.setObstacleTimestamp(t);planner.forward(pose,input,info);
+  };
+  step(.1,Vec3::Zero());
+  ASSERT_EQ(info.local_avoidance_strategy,"passage_lane");
+  EXPECT_FALSE(info.local_avoidance_blocked);
+  EXPECT_EQ(info.passage_speed_limit,0.);
+  const double initial_margin=info.passage_margin;
+  const Vec3 pose(2.7,-.285,0.);
+  step(.2,pose);
+  EXPECT_DOUBLE_EQ(info.passage_speed_limit,.1);
+  EXPECT_LT(info.passage_margin,initial_margin);
+  EXPECT_GE(info.passage_margin,.02);
+  input.rightCols(120)=circle(3.31,-.285,.18);
+  step(.3,pose);
+  EXPECT_EQ(info.local_avoidance_reason,"passage_braking_distance");
+  ASSERT_TRUE(info.local_avoidance_blocked);
+  input.rightCols(120)=circle(3.31,.35,.18);
+  step(.4,pose);step(.4,pose);
+  EXPECT_TRUE(info.local_avoidance_blocked);
+  step(.5,pose);
+  EXPECT_FALSE(info.local_avoidance_blocked);
+  planner.setInitialPath({{0.,0.,0.,1.},{5.6,0.,0.,1.}});
+  input.resize(2,0);
+  step(.6,Vec3::Zero());
+  EXPECT_DOUBLE_EQ(info.passage_offset,0.);
+}
+
 TEST(LocalAvoidance, NoFeasibleDetourKeepsBlockedStatus) {
   const auto result=propose(corridor(true),options());
   EXPECT_TRUE(result.blocked);EXPECT_FALSE(result.changed);EXPECT_TRUE(result.route.empty());

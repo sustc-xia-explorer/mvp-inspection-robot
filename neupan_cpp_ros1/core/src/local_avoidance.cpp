@@ -17,14 +17,16 @@ double cross(const Vec2& a, const Vec2& b) { return a.x()*b.y()-a.y()*b.x(); }
 double gap(const Vec2& xy, double yaw, const Mat2X& points,
            double half_length, double half_width) {
   const double c=std::cos(yaw),s=std::sin(yaw);
-  double result=std::numeric_limits<double>::infinity();
+  double best_squared=std::numeric_limits<double>::infinity();
   for (int i=0;i<points.cols();++i) {
     const double dx=points(0,i)-xy.x(),dy=points(1,i)-xy.y();
     const double x=std::max(0.,std::abs(c*dx+s*dy)-half_length);
+    if (x*x>=best_squared) continue;
     const double y=std::max(0.,std::abs(-s*dx+c*dy)-half_width);
-    result=std::min(result,std::hypot(x,y));
+    best_squared=std::min(best_squared,x*x+y*y);
+    if (best_squared==0.) break;
   }
-  return result;
+  return std::sqrt(best_squared);
 }
 
 struct Sample {
@@ -48,10 +50,13 @@ Sample sample(const std::vector<Vec2>& path,size_t segment,Vec2 start,double dis
 struct Clearance { double gap,margin; };
 Clearance routeClearance(const std::vector<Vec2>& path,const Mat2X& obstacles,
                 double half_length,double half_width,double initial_yaw,
-                double threshold,double required) {
+                double threshold,double required,bool reject_early=false) {
   const double first=gap(path.front(),initial_yaw,obstacles,half_length,half_width);
   Clearance result{first,first-threshold};double distance=0.;
   for (size_t i=0;i+1<path.size();++i) {
+    // Only candidate rejection may short-circuit. Accepted candidates and
+    // nominal clearance diagnostics still cover the complete sampled path.
+    if (reject_early && result.margin<0.) return result;
     const Vec2 delta=path[i+1]-path[i];
     if (delta.norm()<1e-9) continue;
     const double yaw=std::atan2(delta.y(),delta.x());
@@ -232,6 +237,155 @@ std::vector<Vec2> connector(const Vec3& state,const Sample& goal,double scale,
 }
 }  // namespace
 
+double Passage::sideClearance(const Vec3& pose,double length,double width) const {
+  const Vec2 normal(-axis.y(),axis.x()),forward(std::cos(pose.z()),std::sin(pose.z()));
+  const double lateral=(pose.head<2>()-center).dot(normal);
+  const double half=.5*(std::abs(forward.dot(axis))*width+std::abs(forward.dot(normal))*length);
+  return std::min(right+lateral,left-lateral)-half;
+}
+
+Passage findPassage(const Vec3& pose,const Vec2& start,const Vec2& end,
+    const Mat2X& points,double length,double width,double threshold,
+    double curvature_limit,const LocalAvoidanceOptions& opt) {
+  Passage result;
+  if (opt.passage_width<=0. || (end-start).norm()<length || curvature_limit<=0.) return result;
+  const Vec2 axis=(end-start).normalized(),left(-axis.y(),axis.x());
+  if (axis.dot(Vec2(std::cos(pose.z()),std::sin(pose.z())))<.95) return result;
+  const Vec2 base=start+(pose.head<2>()-start).dot(axis)*axis;
+  const double view=std::min(opt.preview_distance,(end-base).dot(axis));
+  if (view<length) return result;
+  // Adjacent half-body slices tolerate the front arc of two round legs.
+  struct Slice {
+    double edge=std::numeric_limits<double>::infinity(),x=0.;
+    int count=0;
+  };
+  const double bin=.5*length;
+  std::vector<std::array<Slice,2>> slices(2+size_t(view/bin));
+  const double half=.5*width+threshold+opt.passage_min_margin;
+  for (int i=0;i<points.cols();++i) {
+    const Vec2 delta=points.col(i)-base;
+    const double x=delta.dot(axis),y=delta.dot(left);
+    if (!delta.allFinite() || x<length || x>view || std::abs(y)<half ||
+        std::abs(y)>.5*opt.passage_width) continue;
+    for (size_t k:{size_t(x/bin),size_t(x/bin)+1}) {
+      auto& s=slices[k][y>0.];
+      ++s.count;
+      if (std::abs(y)<s.edge) {s.edge=std::abs(y);s.x=x;}
+    }
+  }
+  double best=std::numeric_limits<double>::infinity();
+  for (const auto& pair:slices) {
+    const auto& right=pair[0];const auto& left_edge=pair[1];
+    if (right.count<3 || left_edge.count<3 || std::abs(right.x-left_edge.x)>bin ||
+        std::abs(right.edge-left_edge.edge)>bin) continue;
+    const double gap=right.edge+left_edge.edge;
+    const double x=.5*(right.x+left_edge.x);
+    if (gap>opt.passage_width || gap>=best || (result.active() && x>result.ahead(pose)+length)) continue;
+    // Compare the usable surfaces THROUGH the exit, beyond the two legs.
+    // A centreline return is handled by braking, not by assigning a side.
+    double r=right.edge,l=left_edge.edge;
+    for (int j=0;j<points.cols();++j) {
+      const Vec2 d=points.col(j)-base;
+      const double ahead=d.dot(axis)-x,y=d.dot(left);
+      if (!d.allFinite() || ahead< -length || ahead>3.*length || std::abs(y)<half) continue;
+      auto& edge=y>0. ? l : r;
+      edge=std::min(edge,std::abs(y));
+    }
+    // Split the free space between the wall and the centre line. Right is
+    // only a tie-breaker; a blocked right exit reverses the preferred side.
+    const double reserve=threshold+std::min(opt.clearance_margin,2.*opt.replan_margin);
+    const bool use_left=l>r+opt.passage_min_margin;
+    const double room=(use_left ? l : r)-.5*width;
+    const double bias=std::min({opt.passage_max_offset,.5*room,room-reserve});
+    if (bias<=0. || (use_left ? r : l)+bias<.5*width+reserve) continue;
+    // The quintic smoothstep's maximum second derivative is < 6.
+    const double span=length+std::max(2.4*length,std::sqrt(6.*bias/(.9*curvature_limit)));
+    if (x<span || (end-base).dot(axis)-x<span) continue;
+    result.center=base+x*axis;result.axis=axis;
+    result.right=r;result.left=l;
+    result.offset=use_left ? -bias : bias;result.span=span;best=gap;
+  }
+  return result;
+}
+
+std::vector<Vec2> passageRoute(const Passage& p,const std::vector<Vec2>& original,
+                              size_t segment,double spacing,double length) {
+  std::vector<Vec2> path;
+  const Vec2 right(p.axis.y(),-p.axis.x());
+  const int samples=int(std::ceil(2.*p.span/spacing));
+  for (int i=0;i<=samples;++i) {
+    const double x=p.span*(2.*i/samples-1.);
+    const double u=std::clamp((p.span-std::abs(x))/(p.span-length),0.,1.);
+    const double weight=u*u*u*(10.+u*(-15.+6.*u));
+    path.push_back(p.center+x*p.axis+p.offset*weight*right);
+  }
+  if ((path.front()-original[segment]).dot(p.axis)>1e-6)
+    path.insert(path.begin(),original[segment]);
+  appendTail(path,original,segment);
+  return path;
+}
+
+PassingBay findPassingBay(const Vec3& pose,const Vec2& goal,const Mat2X& points,
+    double length,double width,double threshold,double curvature_limit,
+    const LocalAvoidanceOptions& opt) {
+  PassingBay result;
+  const Vec2 start=pose.head<2>(),delta=goal-start;
+  const double margin=threshold+opt.replan_margin;
+  if (opt.passing_standoff<=0. || delta.norm()<opt.passing_standoff+length) return result;
+  const Vec2 axis=delta.normalized(),normal(-axis.y(),axis.x());
+  if (axis.dot(Vec2(std::cos(pose.z()),std::sin(pose.z())))<.97) return result;
+  // The near faces must admit the ego footprint, but not two abreast with
+  // clearance from each other and both side boundaries. Ignore the far wall.
+  const double half=.5*width+margin;
+  const double span=std::min(opt.preview_distance,delta.norm()-.5*length-margin);
+  const double window=.5*length;
+  if (span<=opt.passing_standoff) return result;
+  const int bins=1+int(std::ceil(span/window));
+  std::vector<double> left(bins,span),right(bins,span);
+  std::vector<double> obstructions;
+  for (int i=0;i<points.cols();++i) {
+    const Vec2 p=points.col(i)-start;
+    const double x=axis.dot(p),y=normal.dot(p);
+    if (x<opt.passing_standoff || x>span) continue;
+    if (std::abs(y)<half) {obstructions.push_back(x);continue;}
+    auto& d=(y>0 ? left : right)[int(x/window)];
+    d=std::min(d,std::abs(y));
+  }
+  for (int i=1;i<bins;++i) {
+    const double l=std::min(left[i],left[i-1]),r=std::min(right[i],right[i-1]);
+    if (l+r>2.*width+3.*threshold) continue;
+    const double gate=i*window;
+    if (gate-opt.passing_standoff<length ||
+        std::any_of(obstructions.begin(),obstructions.end(),[&](double x){return x<gate+window;}))
+      continue;
+    const int returns=std::count_if(obstructions.begin(),obstructions.end(),
+        [&](double x){return x>gate+window && x<gate+opt.passing_standoff+length;});
+    if (returns<3) continue;
+    // Stay outside the centre strip. Test both sides with the full rotated
+    // body and reserve room for the opposite rolling connector at the gate.
+    const double offset=std::min(opt.maximum_offset,width+2.*margin);
+    if (offset<width+margin) return result;
+    double best=-1.;
+    for (int sign:{1,-1}) for (double shift:{0.,window,2.*window}) {
+      const double along=gate-opt.passing_standoff+shift;
+      if (along>gate-2.*length) continue;
+      const Sample target{start+along*axis+sign*offset*normal,axis,0};
+      for (double scale:{1.,.85,1.15}) {
+        auto path=connector(pose,target,scale,opt.sample_spacing,curvature_limit);
+        if (path.empty()) continue;
+        const auto check=routeClearance(path,points,.5*length,.5*width,pose.z(),
+            threshold,threshold+std::min(opt.clearance_margin,2.*opt.replan_margin));
+        if (check.margin<0. || check.gap-shift<=best) continue;
+        best=check.gap-shift;
+        result.approach=std::move(path);result.side=sign;
+        result.opening=start+gate*axis;result.axis=axis;
+      }
+    }
+    if (!result.approach.empty()) return result;
+  }
+  return result;
+}
+
 LocalDetour proposeLocalDetour(const Vec3& state,
     const std::vector<Vec2>& route,size_t segment,const Mat2X& points,
     double length,double width,double collision_threshold,double curvature_limit,
@@ -266,6 +420,11 @@ LocalDetour proposeLocalDetour(const Vec3& state,
   const Vec2 normal(-direction.y(),direction.x());
   const double initial_offset=(xy-projection).dot(normal);
   double best=std::numeric_limits<double>::infinity();
+  const double fallback=collision_threshold+std::min(opt.clearance_margin,2.*opt.replan_margin);
+  // A small correction can fit between two obstacles even when the smallest
+  // regular bow jumps past the centre of the gap. Check these paths against
+  // the same footprint and fallback clearance already used by SE(2) search.
+  const int fine=opt.fine_offset_step>0. ? int(std::ceil(.3/opt.fine_offset_step))-1 : 0;
   for (double factor:{1.,.85,.70}) {
     // These restrictions apply to the bow formula only, NOT to SE(2) search.
     if (std::abs(heading_error)>.6) break;
@@ -273,8 +432,9 @@ LocalDetour proposeLocalDetour(const Vec3& state,
     if (span<.8) continue;
     const int count=std::max(2,static_cast<int>(std::ceil(span/opt.sample_spacing)));
     const int levels=static_cast<int>(std::ceil((opt.maximum_offset-.3)/.2));
-    for (int shape:{0,1}) for (int sign:{1,-1}) for (int level=0;level<=levels;++level) {
-      const double amplitude=std::min(opt.maximum_offset,.3+.2*level);
+    for (int shape:{0,1}) for (int sign:{1,-1}) for (int level=-fine;level<=levels;++level) {
+      const double amplitude=level<0 ? (fine+level+1)*opt.fine_offset_step :
+          std::min(opt.maximum_offset,.3+.2*level);
       ++result.candidates;
       std::vector<Vec2> candidate;
       for (int i=0;i<=count;++i) {
@@ -306,13 +466,15 @@ LocalDetour proposeLocalDetour(const Vec3& state,
       auto checked=candidate;
       for (double s=span+opt.sample_spacing;s<preview+opt.sample_spacing*.5;s+=opt.sample_spacing)
         checked.push_back(sample(route,segment,projection,std::min(s,preview)).xy);
-      const auto clearance=routeClearance(checked,points,length/2.,width/2.,state(2),collision_threshold,required);
+      const auto clearance=routeClearance(checked,points,length/2.,width/2.,state(2),
+                                          collision_threshold,level<0 ? fallback : required,true);
       if (clearance.margin<0.) continue;
-      const double cost=distance+.6*amplitude*amplitude+.05*max_curvature*max_curvature+
+      const double shortfall=level<0 ? std::max(0.,required-clearance.gap) : 0.;
+      const double cost=distance+.6*amplitude*amplitude+.05*max_curvature*max_curvature+10.*shortfall*shortfall+
           (preferred_side!=0 && sign!=preferred_side ? .4 : 0.);
       if (cost>=best) continue;
       best=cost;result.changed=true;result.side=sign;result.clearance=clearance.gap;
-      result.strategy="analytic_bow";result.reason="repaired";
+      result.strategy=level<0 ? "fine_bow" : "analytic_bow";result.reason="repaired";
       result.route=std::move(candidate);
       const auto join=sample(route,segment,projection,span);
       for (size_t i=join.segment+1;i<route.size();++i)
@@ -322,7 +484,7 @@ LocalDetour proposeLocalDetour(const Vec3& state,
   if (!result.changed) {
     // Prefer the extra buffer, while allowing a bounded search to use a
     // smaller planning buffer. The configured hardware stop is unchanged.
-    const double smaller=collision_threshold+std::min(opt.clearance_margin,2.*opt.replan_margin);
+    const double smaller=fallback;
     for (int pass=0;pass<(smaller<required-1e-8 ? 2 : 1);++pass) {
       const double search_required=pass==0 ? required : smaller;
       const auto begin=std::chrono::steady_clock::now();
@@ -423,7 +585,7 @@ LocalDetour reconnectLocalRoute(const Vec3& state,const std::vector<Vec2>& origi
       auto checked=path;
       for (double s=span+opt.sample_spacing;s<preview+opt.sample_spacing*.5;s+=opt.sample_spacing)
         checked.push_back(sample(original,chosen,projection,std::min(s,preview)).xy);
-      const auto clearance=routeClearance(checked,points,length/2.,width/2.,state(2),threshold,required);
+      const auto clearance=routeClearance(checked,points,length/2.,width/2.,state(2),threshold,required,true);
       if (clearance.margin<0.) continue;
       appendTail(path,original,join.segment);
       const double cost=pathLength(path);

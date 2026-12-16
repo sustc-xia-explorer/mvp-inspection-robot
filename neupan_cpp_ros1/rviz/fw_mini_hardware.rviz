@@ -61,6 +61,19 @@ Visualization Manager:
     Name: FW-mini footprint
     Enabled: true
     Marker Topic: /robot_marker
+  - Class: rviz/MarkerArray
+    Name: Estimated motion and predicted route buffer
+    Enabled: true
+    Marker Topic: /neupan/dynamic_prediction
+  - Class: rviz/PointCloud2
+    Name: Confirmed planner points
+    Enabled: true
+    Topic: /neupan/confirmed_obstacles
+    Size (m): 0.035
+    Style: Flat Squares
+    Color Transformer: FlatColor
+    Color: 50; 225; 225
+    Decay Time: 0
   - Class: rviz/Polygon
     Name: Vehicle footprint (perception preview)
     Enabled: true

@@ -14,9 +14,11 @@
 
 #include <memory>
 #include <string>
+#include <limits>
 
 #include "neupan/initial_path.hpp"
 #include "neupan/local_avoidance.hpp"
+#include "neupan/dynamic_prediction.hpp"
 #include "neupan/pan.hpp"
 #include "neupan/robot.hpp"
 #include "neupan/types.hpp"
@@ -45,6 +47,7 @@ class NeuPANPlanner {
     double wheelbase = 0.0;
     DualAckermannLimits dual;
     LocalAvoidanceOptions local_avoidance;
+    DynamicPredictionOptions dynamic_avoidance;
 
     InitialPath::Options ipath;
     PAN::Options pan;
@@ -89,6 +92,14 @@ class NeuPANPlanner {
     std::string local_avoidance_reason="clear",local_avoidance_strategy="none";
     int local_search_attempts=0,local_search_expanded=0,local_search_bounds_rejected=0;
     double local_route_heading_error=0.;
+    int dynamic_tracks=0,dynamic_route_points=0;
+    int crossing_clear_frames=0;
+    bool crossing_conflict=false,yielding_stopped=false;
+    bool observing=false,bypassing=false,oncoming=false;
+    double observation_gap=-1.,observation_limit=0.;
+    double solved_zero_seconds=0.;
+    double passage_offset=0.,passage_speed_limit=0.;
+    double passage_side_clearance=0.,passage_margin=0.;
   };
 
   // state: (3,1) x,y,theta; points: (2,N) global frame (N may be 0).
@@ -107,6 +118,7 @@ class NeuPANPlanner {
   void resetCommandHistory();
   const Vec2& measuredMotion() const { return measured_motion_; }
   void setCommandInterval(double seconds);
+  void setObstacleTimestamp(double seconds) { obstacle_stamp_=seconds; }
   void setReferenceSpeed(double speed) { ref_speed_ = speed; }
   // Override the internal nominal control sequence (testing / bridging).
   void setCurVelArray(const Mat2X& u) { cur_vel_array_ = u; }
@@ -148,6 +160,17 @@ class NeuPANPlanner {
   Robot robot_;
   InitialPath ipath_;
   PAN pan_;
+  DynamicPrediction dynamic_prediction_;
+  CrossingGuard crossing_guard_;
+  Passage passage_;
+  double passage_stamp_=-1.,passage_hold_distance_=0.;
+  int passage_clear_=0;
+  PassingBay bay_;
+  double bay_wait_=0.,bay_clear_=0.;
+  bool bay_approach_=false;
+  bool recovering_=false;
+  double solved_zero_seconds_=0.;
+  double obstacle_stamp_=std::numeric_limits<double>::quiet_NaN(),dynamic_clock_=0.;
   double ref_speed_;
   Mat2X cur_vel_array_;  // (2, T)
   Vec2 last_command_ = Vec2::Zero();  // internal polar control for omni
@@ -174,6 +197,9 @@ class NeuPANPlanner {
   LocalDetour last_local_search_;
   const char* dualPhaseName() const;
   void clearDualPath() {
+    passage_={};passage_stamp_=-1.;passage_hold_distance_=0.;passage_clear_=0;
+    crossing_guard_.reset();recovering_=false;solved_zero_seconds_=0.;
+    bay_={};bay_wait_=bay_clear_=0.;bay_approach_=false;
     dual_route_.clear();dual_segment_=0;dual_corner_pending_=false;dual_phase_=DualPhase::Drive;
     original_dual_route_.clear();original_dual_segment_=0;
     local_avoidance_active_=false;local_avoidance_side_=0;local_avoidance_replans_=0;

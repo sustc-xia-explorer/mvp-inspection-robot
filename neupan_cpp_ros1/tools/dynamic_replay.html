@@ -1,0 +1,170 @@
+<div id="neupan-motion-view">
+  <style>
+    #neupan-motion-view {display:grid;grid-template-columns:minmax(0,1fr);gap:calc(var(--font-size-base)*.6);min-width:0}
+    #neupan-motion-view .motion-map {width:100%;display:block;overflow:hidden;max-height:clamp(210px,calc(100vh - 315px),560px)}
+    #neupan-motion-view .motion-key {display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+    #neupan-motion-view .motion-key i {display:inline-block;width:17px;border-top:3px solid var(--key)}
+    #neupan-motion-view .motion-key .ref {border-top:2px dashed var(--key)}
+    #neupan-motion-view .motion-key .dot {border:none;background:var(--key);width:9px;height:9px;border-radius:50%}
+    #neupan-motion-view .motion-key .scan {border-top-style:dotted}
+    #neupan-motion-view .motion-readout {display:flex;flex-wrap:wrap;gap:calc(var(--font-size-base)*.75)}
+    #neupan-motion-view .motion-time {display:grid;gap:4px}
+    #neupan-motion-view .motion-line {display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+  </style>
+  <div class="viz-controls">
+    <label class="form-label">工控机仿真回放<select class="form-select" data-role="scene"></select></label>
+    <label class="form-label">播放速度<select class="form-select" data-role="speed"><option value=".5">0.5×</option><option value="1">1×</option><option value="2">2×</option><option selected value="4">4×</option></select></label>
+  </div>
+  <div class="motion-line tabular-nums">
+    <div class="motion-readout"><span data-role="phase"></span><span data-role="speedValue"></span><span data-role="gap"></span></div>
+    <span class="text-small" data-role="result"></span>
+  </div>
+  <svg class="motion-map" role="img" aria-label="俯视图，前向扫描点、场景可移动物体（橙色含静止时段）、感知预测位移、局部绕行和小车实际行驶轨迹"></svg>
+  <div class="viz-row text-small">
+    <span class="motion-key" style="--key:var(--muted-foreground)"><i class="ref"></i>全局路线</span>
+    <span class="motion-key" style="--key:var(--green)"><i></i>局部路线</span>
+    <span class="motion-key" style="--key:var(--blue)"><i></i>已行驶</span>
+    <span class="motion-key" style="--key:var(--muted-foreground)" data-role="carts"><i class="dot"></i>静态障碍</span>
+    <span class="motion-key" style="--key:var(--orange)"><i class="dot"></i>场景可移动物体（橙色含静止时段）</span>
+    <span class="motion-key" style="--key:var(--purple)"><i></i>感知预测位移</span>
+    <span class="motion-key" style="--key:var(--foreground)"><i class="scan"></i>确认点</span>
+  </div>
+  <label class="motion-time form-label">
+    <span class="motion-line tabular-nums"><span>仿真时间</span><span data-role="time"></span></span>
+    <input class="form-range" type="range" step="1" min="0" value="0" aria-label="仿真时间" data-role="scrub">
+  </label>
+  <div class="viz-row">
+    <button type="button" class="btn btn-primary" data-role="play">播放</button>
+    <button type="button" class="btn" data-role="minGap"></button>
+    <span class="text-muted text-small">网格间距 1 m</span>
+  </div>
+  <span class="sr-only" aria-live="polite" data-role="announce"></span>
+  <script type="application/json" data-role="records">REPLAY_DATA_HERE</script>
+  <script>
+  (function(){
+    const view=document.getElementById('neupan-motion-view');
+    const get=key=>view.querySelector('[data-role="'+key+'"]');
+    const runs=JSON.parse(get('records').textContent), scene=get('scene'), speed=get('speed');
+    const map=view.querySelector('.motion-map'), slider=get('scrub'), btn=get('play');
+    const ns='http://www.w3.org/2000/svg';
+    const color=name=>'var(--'+name+')';
+    const dom=(type,attrs,parent)=>{
+      const node=document.createElementNS(ns,type);
+      for(const [k,v] of Object.entries(attrs))node.setAttribute(k,v);
+      (parent||map).appendChild(node);return node;
+    };
+    const line=(pts,col,width,extra={},parent)=>dom('polyline',{points:pts.join(' '),fill:'none',
+      stroke:color(col),'stroke-width':width,'stroke-linecap':'round','stroke-linejoin':'round',...extra},parent);
+    const circle=(x,y,r,col,parent)=>dom('circle',{cx:x,cy:y,r:r,fill:color(col)},parent);
+    const sec=t=>(t/1000).toFixed(1)+' s';
+    let run,index,elapsed=0,playing=false,handle=0,previous=0,last=-1,layer,trace,tracePoints;
+    runs.forEach((r,i)=>scene.add(new Option(r.name+(r.scripted?'':' · 种子 '+r.seed),i)));
+    function setup(n){
+      index=n;run=runs[n];scene.value=String(n);last=-1;
+      get('carts').style.display=run.stationary.some(Boolean)?'inline-flex':'none';
+      const span=run.walls.map(([x,y,a,l,b])=>2*Math.abs(y)+Math.abs(l*Math.sin(a))+Math.abs(b*Math.cos(a)));
+      const w=run.width+260,h=Math.min(run.height,Math.max(...span))+220;
+      map.setAttribute('viewBox',[-w/2,-h/2,w,h].join(' '));
+      map.style.aspectRatio=w+'/'+h;
+      map.replaceChildren();
+      const world=dom('g',{transform:'scale(1 -1)'});
+      for(let i=-Math.floor(w/2000);i<=Math.floor(w/2000);i++)
+        line([i*1000,-h/2,i*1000,h/2],'border',10,{},world);
+      for(let i=-Math.floor(h/2000);i<=Math.floor(h/2000);i++)
+        line([-w/2,i*1000,w/2,i*1000],'border',10,{},world);
+      run.walls.forEach(([x,y,a,l,b])=>dom('rect',{x:-l/2,y:-b/2,width:l,height:b,
+        transform:'translate('+x+' '+y+') rotate('+(a*180/Math.PI)+')',fill:color('muted-foreground'),opacity:.63},world));
+      line(run.globalPath,'muted-foreground',25,{'stroke-dasharray':'92 76'},world);
+      const gx=run.globalPath.at(-2),gy=run.globalPath.at(-1);
+      dom('circle',{cx:gx,cy:gy,r:118,fill:'none',stroke:color('green'),'stroke-width':32},world);
+      circle(gx,gy,44,'green',world);
+      tracePoints=run.frames.flatMap(f=>[f[1],f[2]]);
+      trace=line([],'blue',43,{},world);
+      layer=dom('g',{},world);
+      slider.max=run.frames.at(-1)[0];
+      get('minGap').textContent='最近时刻 · '+run.minGap.toFixed(1)+' cm';
+      get('result').textContent=run.passed?(run.expected?'到达 · 通过':'停车 · 通过'):'未通过';
+      get('result').classList.toggle('text-destructive',!run.passed);
+    }
+    function draw(t){
+      elapsed=Math.max(0,Math.min(t,+slider.max));
+      slider.value=elapsed;
+      const frames=run.frames;
+      let lo=0,hi=frames.length;
+      while(lo+1<hi){const mid=(lo+hi)>>1;if(frames[mid][0]<=elapsed)lo=mid;else hi=mid;}
+      if(last===lo)return;
+      last=lo;
+      const [ms,x,y,yaw,v,gap,phase,route,plan,obs,arrows,scan]=frames[lo];
+      get('time').textContent=sec(ms)+' / '+sec(+slider.max);
+      get('phase').textContent=phase;
+      get('speedValue').textContent=(v/1000).toFixed(2)+' m/s';
+      get('gap').textContent='净距 '+(gap/10).toFixed(1)+' cm';
+      layer.replaceChildren();
+      if(route>=0)line(run.routes[route],'green',30,{},layer);
+      trace.setAttribute('points',tracePoints.slice(0,lo*2+2).join(' '));
+      run.radii.forEach((r,i)=>{
+        if(run.stationary[i]){
+          const cx=obs[2*i],cy=obs[2*i+1];
+          circle(cx,cy,r,'muted-foreground',layer);
+          line([cx-r*.55,cy,cx+r*.55,cy],'background',36,{},layer);
+          return;
+        }
+        const trail=frames.slice(Math.max(0,lo-9),lo+1).flatMap(f=>f[9].slice(i*2,i*2+2));
+        line(trail,'orange',31,{opacity:.45},layer);
+        circle(obs[2*i],obs[2*i+1],r,'orange',layer);
+      });
+      for(let i=0;i<scan.length;i+=2)circle(scan[i],scan[i+1],19,'foreground',layer);
+      for(const [ax,ay,bx,by] of arrows){
+        const theta=Math.atan2(by-ay,bx-ax),a=Math.min(80,Math.hypot(bx-ax,by-ay)*.45);
+        line([ax,ay,bx,by],'purple',34,{},layer);
+        line([bx-a*Math.cos(theta-.55),by-a*Math.sin(theta-.55),bx,by,
+          bx-a*Math.cos(theta+.55),by-a*Math.sin(theta+.55)],'purple',29,{},layer);
+      }
+      const [l,b]=run.vehicle;
+      const car=dom('g',{transform:'translate('+x+' '+y+') rotate('+(yaw*.18/Math.PI)+')'},layer);
+      dom('rect',{x:-l/2,y:-b/2,width:l,height:b,rx:42,fill:color('blue')},car);
+      line([-l*.12,-b*.24,l*.16,0,-l*.12,b*.24],'background',45,{},car);
+      if(plan.length>3)line(plan,'background',14,{'stroke-dasharray':'15 25'},layer);
+    }
+    function stop(){playing=false;cancelAnimationFrame(handle);btn.textContent=elapsed>=+slider.max?'重播':'播放';}
+    function persist(){
+      get('announce').textContent=run.name+' '+sec(elapsed)+' '+get('phase').textContent;
+      if(window.openai && window.openai.setWidgetState)
+        window.openai.setWidgetState({modelContent:{scene:run.name,seed:run.seed,seconds:elapsed/1000},
+          privateContent:{index:index,time:elapsed,speed:speed.value}}).catch(()=>{});
+    }
+    function tick(now){
+      if(!playing)return;
+      draw(elapsed+(now-previous)*Number(speed.value));previous=now;
+      if(elapsed>=+slider.max){stop();persist();
+        if(window.parent && window.parent!==window)
+          window.parent.postMessage({type:'replay-ended',name:run.name},'*');
+        return;}
+      handle=requestAnimationFrame(tick);
+    }
+    btn.addEventListener('click',()=>{
+      if(playing){stop();persist();return;}
+      if(elapsed>=+slider.max)draw(0);
+      playing=true;previous=performance.now();btn.textContent='暂停';handle=requestAnimationFrame(tick);
+    });
+    slider.addEventListener('input',()=>{draw(+slider.value);stop();});
+    slider.addEventListener('change',persist);
+    scene.addEventListener('change',()=>{setup(+scene.value);draw(0);stop();persist();});
+    speed.addEventListener('change',persist);
+    get('minGap').addEventListener('click',()=>{draw(run.frames[run.closest][0]);stop();persist();});
+    function restore(state){
+      const s=state?.privateContent||{};
+      setup(Number.isInteger(s.index) && runs[s.index]?s.index:0);
+      if(['.5','1','2','4'].includes(s.speed))speed.value=s.speed;
+      draw(Number.isFinite(s.time)?s.time:0);stop();
+    }
+    restore(window.openai?.widgetState);
+    if(location.hash==='#autoplay'){
+      setTimeout(()=>{if(!playing)btn.click();},120);
+    }
+    window.addEventListener('openai:set_globals',e=>{
+      const g=e.detail?.globals;if(g && 'widgetState' in g)restore(g.widgetState);
+    });
+  })();
+  </script>
+</div>

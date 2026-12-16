@@ -1,0 +1,81 @@
+# Three stationary scan-only obstacles from the corridor replay.
+map_file: maps/corridor_local_avoidance_demo.yaml
+initial_pose:
+- -3.8
+- 0.0
+- 0.0
+default_goal:
+- 3.8
+- 0.0
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset:
+  - 0.334172864
+  - 0.00960933
+  - 0.0
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.6
+  path_spacing: 0.03
+dynamic_obstacles:
+  seed: 42
+  objects:
+  - name: cart_0
+    radius: 0.18
+    bounds:
+    - -1.41
+    - -1.39
+    - 0.44
+    - 0.46
+    max_speed: 0.1
+    keyframes:
+    - - 0
+      - -1.4
+      - 0.45
+    - - 120
+      - -1.4
+      - 0.45
+  - name: cart_1
+    radius: 0.18
+    bounds:
+    - -0.01
+    - 0.01
+    - 0.54
+    - 0.56
+    max_speed: 0.1
+    keyframes:
+    - - 0
+      - 0.0
+      - 0.55
+    - - 120
+      - 0.0
+      - 0.55
+  - name: cart_2
+    radius: 0.18
+    bounds:
+    - 1.39
+    - 1.41
+    - 0.33999999999999997
+    - 0.36
+    max_speed: 0.1
+    keyframes:
+    - - 0
+      - 1.4
+      - 0.35
+    - - 120
+      - 1.4
+      - 0.35
+validation:
+  require_motion: false

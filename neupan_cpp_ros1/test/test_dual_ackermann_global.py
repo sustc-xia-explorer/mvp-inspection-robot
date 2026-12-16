@@ -21,7 +21,7 @@ class OrientationSearchTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             w=self.world(tmp);self.assertFalse(w.free(w.cell([-2.,0.])))
             p=w.route([-2.,0.,0.],[2.,0.]);self.assertGreaterEqual(len(p),2)
-            self.assertEqual(w.route_backend,'orientation_grid_forward_spin')
+            self.assertEqual(w.route_backend,'orientation_grid_forward_rolling')
             self.assertGreater(w.route_expanded_states,0)
             self.assertLess(max(abs(q[1]) for q in p),.06)
 

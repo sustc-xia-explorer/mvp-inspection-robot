@@ -14,6 +14,7 @@ import sys
 import threading
 import time
 import xmlrpc.client
+import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 from ros1_dual_ackermann_test import stop_owned
@@ -28,7 +29,12 @@ def main():
         sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
     os.environ.update(ROS_MASTER_URI='http://127.0.0.1:'+str(port),ROS_IP='127.0.0.1',ROS_LOG_DIR=str(out/'roslogs'))
     os.environ.pop('ROS_HOSTNAME',None)
-    handles=[];processes=[];running=[True];result={'hardware_started':False,'tf_lag_seconds':.002,'passed':False}
+    config_file=ROOT/'config/fw_mini_dual_ackermann_navigation.yaml'
+    config=yaml.safe_load(config_file.read_text())
+    front=config['robot']['length']/2.
+    stop=config['collision_threshold']
+    handles=[];processes=[];running=[True];result={'hardware_started':False,'tf_lag_seconds':.002,'passed':False,
+        'stop_threshold_m':stop,'near_gap_m':stop+.05,'emergency_gap_m':stop/2.}
     try:
         def start(name,cmd):
             h=(out/(name+'.log')).open('w');handles.append(h)
@@ -76,7 +82,8 @@ def main():
                     scan.header.stamp=stamp+rospy.Duration(2.) if mode=='future_scan' else stamp
                     scan.angle_min=-math.pi/2;scan.angle_max=math.pi/2;scan.angle_increment=math.pi/180
                     scan.range_min=.02;scan.range_max=8.;scan.ranges=[float('inf')]*181
-                    if mode=='near_obstacle':scan.ranges[90]=.3975
+                    if mode=='near_obstacle':scan.ranges[90]=front+result['near_gap_m']
+                    if mode=='inside_stop':scan.ranges[90]=front+result['emergency_gap_m']
                     scans.publish(scan)
                 time.sleep(.1)
         publisher=threading.Thread(target=publish,daemon=True);publisher.start()
@@ -84,7 +91,7 @@ def main():
         if binary is None:
             from roslib.packages import find_node
             binary=Path(find_node('neupan_cpp_ros1','neupan_node')[0])
-        params=dict(config_file=str(ROOT/'config/fw_mini_dual_ackermann_navigation.yaml'),
+        params=dict(config_file=str(config_file),
                     dune_checkpoint=str(ROOT/'models/fw_mini.bin'),map_frame=frame,base_frame=base,lidar_frame=base,
                     applied_cmd_topic='',rotation_clearance_topic='',scan_timeout=.5,pose_timeout=.5,
                     control_rate=10.,scan_range_min=.02,scan_range_max=8.,solver_fail_grace=0)
@@ -108,7 +115,8 @@ def main():
         result['delayed_tf']=phase('normal',1.8,2.5)
         result['scan_loss']=phase('no_scan',.75,.6)
         result['recovery']=phase('normal',1.,.8)
-        result['real_obstacle']=phase('near_obstacle',.7,.6)
+        result['near_obstacle']=phase('near_obstacle',.7,.6)
+        result['real_obstacle']=phase('inside_stop',.7,.6)
         result['recovery_2']=phase('normal',1.,.6)
         result['tf_loss']=phase('missing_tf',.75,.6)
         result['future_scan']=phase('future_scan',.3,.5)
@@ -118,7 +126,14 @@ def main():
             d=result[key];return d['samples']>=5 and d['emergency_messages']>=5 and d['emergency_true']==0 and d['max_abs_v']>.002
         def stopped(key):
             d=result[key];return d['samples']>=3 and d['emergency_true']>=3 and d['max_abs_v']<1e-8 and abs(d['last_w'])<1e-8
-        result['passed']=all(moving(k) for k in ['delayed_tf','recovery','recovery_2']) and all(stopped(k) for k in ['scan_loss','real_obstacle','tf_loss','future_scan']) and not result['physical_command_topics']
+        near=result['near_obstacle']
+        result['passed']=(all(moving(k) for k in ['delayed_tf','recovery','recovery_2'])
+            and all(stopped(k) for k in ['scan_loss','real_obstacle','tf_loss','future_scan'])
+            and near['samples']>=3 and near['emergency_messages']>=3 and near['emergency_true']==0
+            and near['max_abs_v']<1e-8 and abs(near['last_w'])<1e-8
+            and near['diagnostic']['local_avoidance_blocked']=='true'
+            and result['real_obstacle']['diagnostic']['planner_collision_stop']=='true'
+            and not result['physical_command_topics'])
     except Exception as exc:result['error']=str(exc)
     finally:
         running[0]=False

@@ -1,0 +1,40 @@
+# Blocked narrow aisle. The obstacle withdraws after a prolonged stop.
+map_file: maps/dynamic_gate.yaml
+initial_pose: [-2.6, 0.0, 0.0]
+default_goal: [2.6, 0.0]
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset: [0.334172864, 0.009609330, 0.0]
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.60
+  path_spacing: 0.03
+# Each keyframe contains simulation seconds and the centre x, y in metres.
+dynamic_obstacles:
+  seed: 42
+  objects:
+  - name: gate
+    radius: 0.21
+    bounds: [-0.05, 0.05, -1.3, 1.3]
+    max_speed: 0.8
+    keyframes:
+    - [0, 0.0, -1.25]
+    - [4, 0.0, -1.25]
+    - [8, 0.0, 0.0]
+    - [25, 0.0, 0.0]
+    - [29, 0.0, 1.25]
+validation:
+  blocked_interval: [8.0, 25.0]
+  require_wait_seconds: 2.0

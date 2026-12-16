@@ -1,0 +1,40 @@
+{
+  "sample_count": 1000,
+  "mean_acceleration_g": [
+    -0.9074402022361755,
+    0.007840686125447974,
+    0.4135411729812622
+  ],
+  "std_acceleration_g": [
+    0.0026944761775519765,
+    0.0029954237971955614,
+    0.004855150889076144
+  ],
+  "gravity_norm_g": 0.9972589928118307,
+  "up_in_body": [
+    -0.9099343387995872,
+    0.007862236572408032,
+    0.41467780783330754
+  ],
+  "roll_degrees": 1.0861902858045764,
+  "pitch_degrees": 65.49627921497242,
+  "body_to_base_quaternion_xyzw": [
+    -0.004674146705151934,
+    -0.5409614112262767,
+    0.0,
+    0.8410344249295945
+  ],
+  "map_to_camera_init_quaternion_xyzw": [
+    0.004674146705151934,
+    0.5409614112262767,
+    -0.0,
+    0.8410344249295945
+  ],
+  "motion_samples": 383,
+  "max_measured_linear_mps": 0.0,
+  "max_measured_yaw_radps": 0.0,
+  "bridge_disabled_entire_sample": true,
+  "elapsed_seconds": 5.018585472000268,
+  "translation_change_required": false,
+  "yaw_observable_from_static_imu": false
+}

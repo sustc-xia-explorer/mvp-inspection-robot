@@ -1,15 +1,18 @@
 <launch>
-  <!-- Horizontal MID360S mounting, 2026-11-21 initial calibration.
-       X forward, Y left, base origin is footprint center on the local floor.
-       Housing front flush with chassis front; LiDAR optical origin x=0.215 m.
-       IMU height 0.300 m from ground fit. Translations remain mount estimates.
+  <!-- MID360S mounting unified from 1000 stationary IMU samples on 2026-12-08.
+       Measured mounting pitch 65.496279 deg, roll 1.086190 deg; acceleration mean
+       [-0.907440202, 0.007840686, 0.413541173] g, norm 0.997258993 g. Vehicle speed was zero and bridge disabled.
+       Minimal rotation maps base Z to measured up in body; static IMU does not
+       observe yaw, so the previously confirmed body-X forward convention is retained.
+       Both real-vehicle XYZ translations are preserved exactly. They are mount
+       estimates and the two transforms are not exact spatial inverses.
        body is the built-in IMU frame, not the LiDAR optical origin.
-       These two transforms are inverses for FAST-LIO's initial body pose.
-       Keep only one publisher for each child frame. -->
+       Keep only one publisher for each child frame; restart the existing stack
+       to load this calibration instead of adding duplicate live TF publishers. -->
   <arg name="publish_body_to_base" default="true" />
   <arg name="publish_map_to_camera_init" default="true" />
   <node if="$(arg publish_body_to_base)" pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_body_to_base"
-        args="-0.220146915 -0.029762615 -0.303269290 -0.009314536 -0.008466010 0.000078863 0.999920777 body base_link" />
+        args="0.166010082 -0.037316179 -0.403727501 -0.004674147 -0.540961411 0.000000000 0.841034425 body base_link" />
   <node if="$(arg publish_map_to_camera_init)" pkg="tf2_ros" type="static_transform_publisher" name="fw_mini_map_to_camera_init"
-        args="0.225258853 0.024107867 0.300000000 0.009314536 0.008466010 -0.000078863 0.999920777 map camera_init" />
+        args="0.225258853 0.024107867 0.375000000 0.004674147 0.540961411 -0.000000000 0.841034425 map camera_init" />
 </launch>

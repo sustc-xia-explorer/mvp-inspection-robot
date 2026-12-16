@@ -1,38 +1,56 @@
 # FW-mini NeuPAN ROS1：双阿克曼实机导航与避障
 
-**截至2026-12-06，6档双阿克曼实机绕障已基本通过。** 项目已接通MID360S、FAST-LIO2定位、C++ NeuPAN局部避障与FW-mini底盘控制，并完成真实车辆运动测试。基本通过表示已完成基础绕障与目标到达验证；近距感知、个别路线的持续零速和距离策略仍有待调整，具体记录见下文。
+## 2026-12-16 室内 V7E 带墙直角复测
 
-当前发布同步本地已完成的代码、配置、硬件启动流程、二维/三维地图保存与加载、仿真数据和诊断记录。按本次要求，**保留20 cm近点移除、现有TF、模型权重及其余参数**；先前提出的取消近点移除、14 cm路线验收/24 cm优先绕行规则暂未实施。本次没有连接或重新部署已关机的工控机。
+本次将 [V7E 配置](neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml) 的 `local_avoidance.passage_width` 从 1.9 m 调到 1.2 m。工控机沿用原 32 组静态仿真中的 `hard_90_walled` 地图、参考路径及规划器二进制。通道宽度仍为 1.8 m，本次仅复测这一项。
+
+| 窄道判定阈值 | 最大路径偏差 | 最小净距 | 到达时间 | 连续行驶判定 |
+| --- | ---: | ---: | ---: | --- |
+| 1.9 m | 37.28 cm | 33.88 cm | 69.4 s | 未通过 |
+| 1.2 m | 8.65 cm | 59.95 cm | 60.7 s | 通过 |
+
+新配置下的最大路径偏差低于原有 10 cm 限值，未发生碰撞、求解失败或非计划停滞。
+
+实机导航通过 `--indoor-v7` 选择 V7E，未指定时使用 V2。下方命令只检查启动配置。
+
+```bash
+bash script/start_fw_mini_navigation.sh --indoor-v7 --check-only --no-rviz
+```
+
+实机架空验证已加载该配置并收到 6 档反馈。桥接保持禁用，70 帧控制输出均为零，角速度反馈绝对值峰值为 0.25°/s。严格零速检查未通过，驱动已关闭。未下发导航目标，未做实车行驶测试。
 
 ## 当前实现
 
 - **运动模型**：默认`robot.kinematics: dual_ackermann`、固件6档，车体沿车头方向前进；100°以内优先连续滚动转弯，更大角度重定向保留制动和原地旋转许可。历史diff、omni模型仍可显式选择。
 - **核心算法**：`neupan_cpp_ros1/core/`中的DUNE、PAN、NRMP，以Eigen前向推理和OSQP优化部署；DUNE训练仍由Python完成，实车加载导出的`.bin`。
-- **局部避障**：当帧障碍点确认、扫描时间戳匹配TF、局部绕行候选与前行SE(2)搜索、障碍移开后重接原始路径。近距规划停车与人工禁用、真实急停/故障分别处理。
+- **局部避障**：当帧障碍点确认、扫描时间戳匹配TF、局部绕行候选与前行SE(2)搜索、障碍移开后重接原始路径。运动估计仅用世界坐标下的已观测点；静止表面匹配和连续运动确认减少误判，短时历史用于保持绕行，PAN按预测时刻更新障碍位置。硬停车仍依据当前观测距离。
 - **全局导航**：导航入口用FAST-LIO点云生成二维占据栅格，再由双阿克曼全局规划器生成兼顾曲率的A*路径；原直控入口接收目标并生成参考路线，不额外启动全局A*。
 - **地图复用**：配对保存二维YAML/PGM和三维PCD；重启后加载保存地图，在RViz通过`2D Pose Estimate`标注起点，定位就绪后再导航。
 - **底盘接口**：`scripts/fw_mini_hardware_bridge.py`读取真实`/ctrl_fb`，对命令限速并转换角速度单位；桥接初始禁用，保留超时、遥控接管、反馈故障与旋转许可处理。
 
 ## 当前参数与待处理问题
 
-以下为本次提交的YAML快照，历史报告中的数值以各自测试时的配置为准。
+下表列出 V2 默认配置。使用 `--indoor-v7` 时以文首链接的 V7E 参数文件为准。
 
 | 项目 | 当前值/位置 |
 |---|---|
 | 参数文件 | [直控](neupan_cpp_ros1/config/fw_mini_dual_ackermann.yaml)、[全局导航](neupan_cpp_ros1/config/fw_mini_dual_ackermann_navigation.yaml) |
-| 参数方案 | `FW-4WS-SMOOTH-NAV-V1`，6档双阿克曼 |
-| 参考/最大线速度 | 0.15 / 0.18 m/s |
+| 参数方案 | `FW-4WS-BALANCED-DYNAMIC-V2`，6档双阿克曼 |
+| 参考/最大线速度 | 0.12 / 0.18 m/s |
 | 最大角速度 | 0.40 rad/s |
 | 线/角加速度 | 0.20 m/s² / 0.60 rad/s² |
-| 近点移除 | [感知配置](neupan_cpp_ros1/config/fw_mini_perception.yaml)：距当前车身外轮廓20 cm以内的点仅从避障分支移除，定位输入保留 |
-| 当前硬停车阈值 | `collision_threshold: 0.01`，沿用本次空旷场地测试值 |
-| QP间隙变量 | `adjust.d_min: 0.14`、`adjust.d_max: 0.24`；包含避障松弛项，不是实际净间距的硬保证 |
-| 已有路线检查 | `collision_threshold + local_avoidance.replan_margin` = 0.01 + 0.04 = 0.05 m |
-| 新绕行候选验收 | `collision_threshold + local_avoidance.clearance_margin` = 0.01 + 0.08 = 0.09 m；起点附近渐增额外余量 |
-
-**距离策略尚未统一。** 20 cm近点移除会丢弃近处真实障碍的返回，1 cm硬停不能据此视为可靠的近场保护。最近一次停滞中，路线最窄净空约9.5～9.8 cm，通过了路线验收，但QP持续求解成功并输出零速；同一实录输入移除障碍点后恢复约0.15 m/s。停车期间桥接保持使能，故障计数2332没有新增。因此该段问题在于路线验收与局部优化要求不协调，不是硬停触发或本次新增反馈故障。
-
-该停车段及离线回放的[核对结论](docs/validation/qp_zero_speed_20261206/conclusion.json)、[输入回放对照](docs/validation/qp_zero_speed_20261206/frozen_input_replay.json)、[路线净空复核](docs/validation/qp_zero_speed_20261206/route_clearance_checks.json)已留档。回放固定实录位姿和路线，不等同于新的闭环避障通过测试。后续待雷达安装调整完成后，再统一感知保留范围、路线余量、QP间隙与停车阈值。
+| 指令线/角jerk上限 | 0.60 m/s³ / 1.50 rad/s³，与现有有限转向底盘仿真的响应上限对齐 |
+| 动态预测与记忆 | 局部绕行缓冲预测 0.35 秒，历史与运动保持均为 1.8 秒，QP 仍预测 10 × 0.1 秒 |
+| 动态确认 | 连续3帧运动证据，移动速度门限0.12 m/s；世界坐标表面匹配距离0.01 m |
+| 动态绕行范围 | 预览8 m、最大横向偏移1.6 m、重试间隔0.2秒；静态预览仍为5 m |
+| 近点移除 | [感知配置](neupan_cpp_ros1/config/fw_mini_perception.yaml)：`obstacle_min_clearance: 0.0`，关闭车身外20 cm近点排除；有效性、车体与地面过滤仍保留 |
+| 当前硬停车阈值 | `collision_threshold: 0.10`，车身净距估计10 cm |
+| QP间隙变量 | `adjust.d_min: 0.12`、`adjust.d_max: 0.18`；包含避障松弛项，不是实际净间距的硬保证 |
+| 已有路线检查 | `collision_threshold + local_avoidance.replan_margin` = 0.10 + 0.04 = 0.14 m |
+| 新绕行候选验收 | `collision_threshold + local_avoidance.clearance_margin` = 0.10 + 0.28 = 0.38 m，起点附近渐增额外余量 |
+| Hybrid搜索回退验收 | 0.10 + min(0.28, 2 × 0.04) = 0.18 m；已有14 cm净空路线可继续跟踪 |
+| 近距停车释放 | 3帧有效、求解成功的新扫描满足14 cm释放距离；人工/真实急停等锁停仍需现场处理 |
+| 安装TF | [fw_mini_tf.launch](neupan_cpp_ros1/launch/fw_mini_tf.launch)，前倾65.496°，静止IMU无法测出yaw；详见[硬件流程](FW_MINI_HARDWARE_CN.md) |
 
 ## 编译与硬件启动
 

@@ -90,5 +90,6 @@ TEST(ExecutionFeedback, DisabledCommandHistoryCannotAccumulateAnEnableJump) {
   EXPECT_GT(p.appliedControl()(0),.04);
   p.resetCommandHistory();
   NeuPANPlanner::Info info;auto u=p.forward(Vec3::Zero(),Mat2X(2,0),info);
-  EXPECT_LE(u(0),.004+1e-5);EXPECT_GE(u(0),0.);
+  const double dt=p.config().step_time;
+  EXPECT_LE(u(0),p.config().dual.command_linear_jerk*dt*dt+1e-5);EXPECT_GE(u(0),0.);
 }

@@ -1,0 +1,14 @@
+world: {width: 8.0, height: 8.0}
+obstacles:
+- shape: {type: rectangle, length: 8.0, width: 0.16}
+  pose: {x: 0.0, y: 3.92, yaw: 0.0}
+- shape: {type: rectangle, length: 8.0, width: 0.16}
+  pose: {x: 0.0, y: -3.92, yaw: 0.0}
+- shape: {type: rectangle, length: 8.0, width: 0.16}
+  pose: {x: 3.92, y: 0.0, yaw: 1.5707963267948966}
+- shape: {type: rectangle, length: 8.0, width: 0.16}
+  pose: {x: -3.92, y: 0.0, yaw: 1.5707963267948966}
+- shape: {type: rectangle, length: 0.6, width: 0.6}
+  pose: {x: 0.0, y: 2.4, yaw: 0.0}
+- shape: {type: rectangle, length: 0.6, width: 0.6}
+  pose: {x: 0.0, y: -2.4, yaw: 0.0}
