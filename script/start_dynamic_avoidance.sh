@@ -3,12 +3,15 @@
 set -eo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 pkg="$root/neupan_cpp_ros1"
+source "$root/script/dual_profile.bash"
+profile=default
+check_only=false
 scene=corridor
 mode=auto
 options=()
 show_help() {
   cat <<'EOF'
-用法  bash script/start_dynamic_avoidance.sh [场景] [--headless | --manual] [--seed 数字]
+用法  bash script/start_dynamic_avoidance.sh [场景] [--indoor-v7] [--check-only] [--headless | --manual] [--seed 数字]
 场景  corridor  square  crossing  reversal  occlusion  gate  blocked  opposing  all
 默认在独立 ROS master 上启动 RViz，自动发目标，到达或超时后保存记录并退出。
 --headless  不开窗口，适合 SSH 批量验证
@@ -21,6 +24,8 @@ EOF
 while (($#)); do
   case "$1" in
     -h|--help) show_help; exit 0 ;;
+    --indoor-v7) profile=v7 ;;
+    --check-only) check_only=true ;;
     --manual|--headless)
       [[ "$mode" == auto ]] || { echo '只能选择一种运行模式。' >&2; exit 2; }
       mode="${1#--}" ;;
@@ -39,6 +44,7 @@ fi
 if [[ "$scene" != corridor && "$scene" != square && " ${options[*]} " == *" --seed "* ]]; then
   echo '固定轨迹场景不使用随机种子。' >&2; exit 2
 fi
+neupan_select_profile "$pkg" "$profile" "$pkg/config/fw_mini_dual_ackermann.yaml"
 if [[ "$mode" != headless && -z "${DISPLAY:-}" ]]; then
   echo '未找到图形桌面，SSH 可使用 --headless。' >&2; exit 2
 fi
@@ -62,7 +68,7 @@ if [[ "$mode" == manual ]]; then
   port="$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')"
   export ROS_MASTER_URI="http://127.0.0.1:$port" ROS_HOME="$out/ros_home" ROS_LOG_DIR="$out/ros_logs"
   exec roslaunch -p "$port" "$pkg/launch/sim_dynamic_avoidance.launch" \
-    "scenario_file:=$pkg/config/scenario_dynamic_$scene.yaml" "output:=$out/world" auto_goal:=false use_rviz:=true
+    "scenario_file:=$pkg/config/scenario_dynamic_$scene.yaml" "config_file:=$config" "output:=$out/world" auto_goal:=false use_rviz:=true
 fi
 if [[ "$mode" == auto ]]; then options+=(--rviz); fi
 scenes=("$scene")
@@ -71,7 +77,7 @@ status=0
 for name in "${scenes[@]}"; do
   echo "运行 $name"
   python3 "$pkg/test/validate_dynamic_ros.py" --scenario "$pkg/config/scenario_dynamic_$name.yaml" \
-    --output "$out/$name" "${options[@]}" || status=1
+    --config "$config" --output "$out/$name" "${options[@]}" || status=1
 done
 if compgen -G "$out/*/verification.json" >/dev/null; then
   python3 "$pkg/tools/export_dynamic_replay.py" "$out" --output "$out/replay.html"

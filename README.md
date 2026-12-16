@@ -1,5 +1,20 @@
 # FW-mini NeuPAN ROS1：双阿克曼实机导航与避障
 
+## 2026-12-17 实机低速基线
+
+`--indoor-v7` 选择 V7E，参考线速度 0.15 m/s，上限 0.18 m/s，窄道判定 1.2 m。保留默认入口原配置。雷达安装俯仰角更新为 30.669518°，仅适用于对应安装位置。规划、感知和安装 TF 与当天 00:26 实机运行的配置快照逐文件一致。这里记录配置版本，未做提速实车验收。
+
+以下命令仅检查参数。直控、全局导航、动态仿真、室内验证和两套双阿克曼静态回归入口都接受同一个选项。
+
+```bash
+bash script/start_fw_mini.sh --indoor-v7 --dry-run
+bash script/start_fw_mini_navigation.sh --indoor-v7 --dry-run
+bash script/start_dynamic_avoidance.sh crossing --indoor-v7 --check-only
+bash script/start_indoor_validation.sh indoor_mixed --indoor-v7 --check-only
+bash neupan_cpp_ros1/tools/validate_dual_ackermann.sh --indoor-v7 --check-only
+bash neupan_cpp_ros1/tools/validate_dual_continuous.sh --indoor-v7 --check-only
+```
+
 ## 2026-12-16 室内 V7E 带墙直角复测
 
 本次将 [V7E 配置](neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml) 的 `local_avoidance.passage_width` 从 1.9 m 调到 1.2 m。工控机沿用原 32 组静态仿真中的 `hard_90_walled` 地图、参考路径及规划器二进制。通道宽度仍为 1.8 m，本次仅复测这一项。
@@ -50,7 +65,7 @@ bash script/start_fw_mini_navigation.sh --indoor-v7 --check-only --no-rviz
 | 新绕行候选验收 | `collision_threshold + local_avoidance.clearance_margin` = 0.10 + 0.28 = 0.38 m，起点附近渐增额外余量 |
 | Hybrid搜索回退验收 | 0.10 + min(0.28, 2 × 0.04) = 0.18 m；已有14 cm净空路线可继续跟踪 |
 | 近距停车释放 | 3帧有效、求解成功的新扫描满足14 cm释放距离；人工/真实急停等锁停仍需现场处理 |
-| 安装TF | [fw_mini_tf.launch](neupan_cpp_ros1/launch/fw_mini_tf.launch)，前倾65.496°，静止IMU无法测出yaw；详见[硬件流程](FW_MINI_HARDWARE_CN.md) |
+| 安装TF | [fw_mini_tf.launch](neupan_cpp_ros1/launch/fw_mini_tf.launch)，俯仰角 30.670°，静止IMU无法测出yaw；详见[硬件流程](FW_MINI_HARDWARE_CN.md) |
 
 ## 编译与硬件启动
 

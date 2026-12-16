@@ -3,26 +3,32 @@
 set -eo pipefail
 root="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 pkg="$root/neupan_cpp_ros1"
-scene="${1:-indoor_mixed}"
-if (($#)); then shift; fi
+source "$root/script/dual_profile.bash"
+scene=indoor_mixed
+profile=
+check_only=false
+if [[ "${1:-}" == --indoor-v7 ]]; then profile=v7; shift; fi
+if (($#)) && [[ "$1" != --* || "$1" == --help ]]; then scene="$1"; shift; fi
 case "$scene" in
   -h|--help)
-    echo 'bash script/start_indoor_validation.sh indoor_mixed [--width-cm 134] [--profile v2|v3|trial16] [--rviz]'
+    echo 'bash script/start_indoor_validation.sh indoor_mixed [--width-cm 134] [--profile v2|v3|v7|trial16 或 --indoor-v7] [--check-only] [--rviz]'
     echo '可用场景为 indoor_empty、indoor_static、indoor_mixed、indoor_triple 和原 8 个动态场景。all 跑原 11 场。'
     echo '默认使用 V3，trial16 仅用于仿真对照。货架间距为 110 到 200 的整数厘米。'
     exit 0 ;;
   indoor_empty|indoor_static|indoor_mixed|indoor_triple|corridor|square|crossing|reversal|occlusion|gate|blocked|opposing|all) ;;
   *) printf 'Unknown scene %s\n' "$scene" >&2; exit 2 ;;
 esac
-profile=v3
 width=
 args=()
 while (($#)); do
   case "$1" in
     --width-cm) width="${2:?缺少货架间距}"; shift ;;
-    --profile) profile="${2:?缺少配置名}"; shift ;;
+    --profile|--indoor-v7)
+      [[ -z "$profile" ]] || { echo '只能指定一次配置' >&2; exit 2; }
+      if [[ "$1" == --profile ]]; then profile="${2:?缺少配置名}"; shift; else profile=v7; fi ;;
+    --check-only) check_only=true ;;
     --headless) ;;
-    --config|--scenario|--output) echo '使用 --profile 和 --width-cm 选择参数及场景。' >&2; exit 2 ;;
+    --config*|--scenario*|--output*) echo '使用 --profile 和 --width-cm 选择参数及场景。' >&2; exit 2 ;;
     *) args+=("$1") ;;
   esac
   shift
@@ -37,12 +43,7 @@ if [[ -n "$width" ]]; then
     *) echo '仅货架场景可配置间距。' >&2; exit 2 ;;
   esac
 fi
-case "$profile" in
-  v2) config="$pkg/config/fw_mini_dual_ackermann.yaml" ;;
-  v3) config="$pkg/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v3.yaml" ;;
-  trial16) config="$pkg/test/data/indoor_trial16.yaml" ;;
-  *) echo '请选择 v2、v3 或 trial16。' >&2; exit 2 ;;
-esac
+neupan_select_profile "$pkg" "${profile:-v3}" ""
 if [[ -n "${NEUPAN_ACTIVATE:-}" ]]; then
   source "$NEUPAN_ACTIVATE"
 elif [[ -f "$root/build/activate.bash" ]]; then
