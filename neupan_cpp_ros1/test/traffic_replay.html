@@ -1,0 +1,105 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuPAN · 室内通行复测</title>
+<style>
+*{box-sizing:border-box}body{font:15px/1.5 system-ui,sans-serif;color:#172d44;background:#eff3f6;margin:0}main{max-width:1020px;margin:auto;padding:18px}section{background:white;border:1px solid #dce4eb;padding:16px;border-radius:14px;margin:12px 0}h1{font-size:22px;margin:0}header,.bar{display:flex;flex-wrap:wrap;align-items:center;gap:10px}header{justify-content:space-between}b{font-variant-numeric:tabular-nums}.muted{color:#54677a;font-size:13px}select,button,input{font:inherit;color:inherit;accent-color:#1066be}select,button{max-width:100%;padding:7px 10px;border-radius:7px;background:white;border:1px solid #abbccb}button{cursor:pointer}#play{background:#164778;color:white;min-width:80px}#name,#time{flex:1;min-width:120px}#status{font-size:14px;color:#006659}.readings{display:flex;gap:20px;flex-wrap:wrap;margin:12px 0}.readings b{font-size:18px}.readings span{display:block;color:#657487;font-size:13px}canvas{width:100%;display:block}#world{background:#f7fafc;border-radius:8px}#graph{cursor:crosshair}#time{width:100%}#clock{min-width:124px}#key{font-size:13px;color:#4c6273}.dark{color:#125bb1}.amber{color:#bb6000}small{color:#536877}
+</style>
+<main>
+<header><h1>室内通行复测</h1><span class="muted">NeuPAN  ·  V9 仿真　10 Hz 轨迹</span></header>
+<section>
+<div class="bar"><select id="subset" aria-label="分组"></select><select id="name" aria-label="场景"></select><button id="prev">上一组</button><button id="next">下一组</button></div>
+<div class="readings"><div><span>线速度 m/s</span><b class="dark" id="velocity"></b></div><div><span>车身净距 m</span><b id="gap"></b></div><div><span>动态轨迹数</span><b id="track"></b></div><div><span>当时状态</span><b id="state"></b></div><div><span>原脚本判定</span><b id="status"></b></div></div>
+<div id="audit" style="color:#a33d12;font-weight:600;margin-bottom:7px" hidden></div>
+<canvas id="world" width="1440" height="680"></canvas>
+<div class="bar" id="key"><span class="dark">● 车身与实走轨迹</span><span class="amber">● 场景行人</span> ● 固定物　┄ 全局路径　<span style="color:#19805c">◎ 终点</span>　网格 1 m</div>
+<canvas id="graph" width="1440" height="155"></canvas>
+<div class="bar"><button id="play">播放</button><select id="rate" aria-label="倍速"><option>0.5</option><option>1</option><option selected>2</option><option>4</option><option>8</option></select>倍<input id="time" type="range" min="0" step="1" value="0" aria-label="时间"><b id="clock"></b><button id="closest">最小净距</button></div>
+</section>
+<small>蓝线为底盘实际速度，橙色虚线为 0.25 m/s。净距取每个控制周期内的最小值。行人位置来自场景真值，动态轨迹数来自激光跟踪器。“恢复起步”标出等待结束后速度尚未回到 0.25 m/s 的时段，报告中的恢复指标另按 0.05 m/s 和航向判定。“行驶中低于 0.25”筛选前后均达到 0.25 m/s、期间未停车或进入等待的片段。点击速度图可跳转，左右方向键可逐帧查看。</small>
+</main>
+<script>
+const runs=/*TRIALS*/[], $=s=>document.getElementById(s);
+let run,rows,s,index=0,anim=false,elapsed=0,last=0,scale,ox,oy,nearest,group;
+const ctx=$('world').getContext('2d'),g=$('graph').getContext('2d');
+const X=x=>ox+x*scale,Y=y=>oy-y*scale;
+const options=(sel,pairs)=>sel.replaceChildren(...pairs.map(([key,label])=>new Option(label,key)));
+const modes={clear:'通行',forward:'前进',center_spin:'原地转向',brake_before_turn:'转向前制动',brake_after_turn:'转向结束',await_rotation_clearance:'等待转向空间',crossing_occupied:'横穿占道',paused_inside_gate:'通道占用',oncoming:'对向接近',arrived:'已到达',passage_braking_distance:'通道制动距离不足',close_crossing_pause:'行人停留',crossing_clearance_check:'确认通道清空',no_forward_route_in_window:'前方暂无可行路线',repaired:'局部绕行',rejoined_original:'重回原路线'};
+const filters={
+  '恢复超 2 s':r=>r.recovery?.some(sec=>sec===null||sec>2),
+  '行驶中低于 0.25':r=>r.dip>0,
+  '未通过':r=>!r.passed
+};
+function choose(){
+  const kind=$('subset').value;
+  group=runs.filter(filters[kind] || (r=>r.group===kind));
+  options($('name'),group.map((r,i)=>[i,(i+1)+' / '+group.length+'　'+(filters[kind]?r.group+'　':'')+r.name+(!r.passed?'　×':'')]));
+  load();
+}
+function play(on){anim=on;last=performance.now();elapsed=0;$('play').textContent=on?'暂停':'播放'}
+function load(){
+  play(false);run=group[+$('name').value];rows=run.rows;s=run.s;
+  $('time').max=rows.length-1;
+  nearest=rows.reduce((k,f,i)=>f[5]<rows[k][5]?i:k,0);
+  const pts=[...s.path,...(s.second||[]),...s.static,...rows.map(r=>r.slice(1,3)),...rows.flatMap(r=>r[8])];
+  for(const [a,b,c,d] of s.walls)pts.push([a,b],[c,d]);
+  for(const [x,y,a,w,h] of s.boxes||[]){
+    const u=(Math.abs(w*Math.cos(a))+Math.abs(h*Math.sin(a)))/2,v=(Math.abs(w*Math.sin(a))+Math.abs(h*Math.cos(a)))/2;
+    pts.push([x+u,y+v],[x-u,y-v]);
+  }
+  const xx=pts.map(p=>p[0]),yy=pts.map(p=>p[1]),l=Math.min(...xx),b=Math.min(...yy),r=Math.max(...xx),t=Math.max(...yy);
+  scale=Math.min(1380/(r-l+.55),620/(t-b+.55));ox=720-scale*(l+r)/2;oy=340+scale*(b+t)/2;
+  $('closest').textContent='最近 '+rows[nearest][5].toFixed(3)+' m';
+  $('status').textContent=run.passed?(run.hold?'按要求保持':'通过'):(run.collision?'碰撞':'未通过');
+  $('status').style.color=run.passed?'#006659':'#b53321';
+  const flags=[];
+  if(filters['恢复超 2 s'](run))flags.push('清空后恢复 '+run.recovery.map(d=>d===null?'未恢复':d.toFixed(1)+' s').join(' / '));
+  if(run.dip>0)flags.push('行驶中低于 0.25 m/s 共 '+run.dip.toFixed(1)+' s，最低 '+run.minimum.toFixed(3)+' m/s');
+  $('audit').hidden=!flags.length;
+  $('audit').textContent=flags.join('　');
+  render(0);
+}
+function line(p,color,width,dash=[]){
+  ctx.beginPath();for(let i=0;i<p.length;i++){const [x,y]=p[i];i?ctx.lineTo(X(x),Y(y)):ctx.moveTo(X(x),Y(y))}
+  ctx.lineWidth=width;ctx.strokeStyle=color;ctx.setLineDash(dash);ctx.stroke();ctx.setLineDash([]);
+}
+function circle(x,y,r,color){ctx.beginPath();ctx.arc(X(x),Y(y),r*scale,0,2*Math.PI);ctx.fillStyle=color;ctx.fill()}
+function box(x,y,a,w,h,color){ctx.save();ctx.translate(X(x),Y(y));ctx.rotate(-a);ctx.fillStyle=color;ctx.fillRect(-w*scale/2,-h*scale/2,w*scale,h*scale);ctx.restore()}
+function render(i){
+  index=Math.max(0,Math.min(rows.length-1,i));$('time').value=index;
+  const [t,x,y,a,v,d,n,mode,actors]=rows[index],path=s.second&&t>=s.change?s.second:s.path;
+  ctx.clearRect(0,0,1440,680);
+  for(let p=Math.floor(-ox/scale);X(p)<1440;p++)line([[p,(oy-680)/scale],[p,oy/scale]],'#dbe5ec',1.3);
+  for(let p=Math.floor((oy-680)/scale);Y(p)>0;p++)line([[-ox/scale,p],[(1440-ox)/scale,p]],'#dbe5ec',1.3);
+  for(let w of s.walls)line([w.slice(0,2),w.slice(2)],'#71818f',6);
+  for(let b of s.boxes||[])box(...b,'#788898');
+  for(let c of s.static)circle(...c,'#566878');
+  line(path,'#637588',3,[11,8]);line(rows.slice(0,index+1).map(r=>[r[1],r[2]]),'#186ccc',4);
+  const end=path[path.length-1];circle(...end,.115,'#138057');circle(...end,.073,'white');
+  actors.forEach(([u,w],k)=>{
+    const ob=s.actors[k],before=rows[Math.max(0,index-8)][8][k];
+    if(!ob.stationary&&before)line([before,[u,w]],'#e9ae6a',6);
+    circle(u,w,ob.radius,ob.stationary?'#566878':'#d87713');
+  });
+  box(x,y,a,...s.body,'#1065bd');ctx.save();ctx.translate(X(x),Y(y));ctx.rotate(-a);ctx.scale(scale,scale);
+  ctx.beginPath();ctx.moveTo(-.08,-.095);ctx.lineTo(.11,0);ctx.lineTo(-.08,.095);ctx.strokeStyle='white';ctx.lineWidth=.035;ctx.stroke();ctx.restore();
+  $('gap').textContent=d.toFixed(3);$('gap').style.color=d<.1?'#b53321':'#14354a';
+  $('velocity').textContent=v.toFixed(3);$('track').textContent=n;
+  $('state').textContent=mode.split(' · ').map(m=>modes[m]||m).join(' · ');
+  $('clock').textContent=t.toFixed(1)+' / '+rows[rows.length-1][0].toFixed(1)+' s';
+  g.clearRect(0,0,1440,155);g.font='19px sans-serif';
+  const gx=j=>72+1350*j/Math.max(1,rows.length-1),gy=u=>134-u*180;
+  for(let h of [0,.25,.55]){g.fillStyle='#536877';g.fillText(h.toFixed(2),10,gy(h)+6);g.beginPath();g.moveTo(72,gy(h));g.lineTo(1422,gy(h));g.strokeStyle=h===.25?'#c2711a':'#dce5ec';g.setLineDash(h===.25?[12,8]:[]);g.lineWidth=2;g.stroke()}
+  g.setLineDash([]);g.beginPath();rows.forEach((r,j)=>g.lineTo(gx(j),gy(r[4])));g.lineWidth=3;g.strokeStyle='#1065bd';g.stroke();
+  g.beginPath();g.moveTo(gx(index),15);g.lineTo(gx(index),140);g.strokeStyle='#092c4e';g.stroke();
+}
+function selectStep(n){$('name').selectedIndex=(+$('name').value+n+group.length)%group.length;load()}
+$('prev').onclick=()=>selectStep(-1);$('next').onclick=()=>selectStep(1);
+$('time').oninput=e=>{play(false);render(+e.target.value)};
+$('graph').onclick=e=>{play(false);render(Math.round((e.offsetX/e.target.clientWidth*1440-72)/1350*(rows.length-1)))};
+$('closest').onclick=()=>{play(false);render(nearest)};
+$('play').onclick=()=>{if(index===rows.length-1)render(0);play(!anim)};
+document.onkeydown=e=>{if(e.target.tagName==='SELECT'||e.target.tagName==='INPUT')return;if(['ArrowRight','ArrowLeft'].includes(e.key)){play(false);render(index+(e.key==='ArrowRight'?1:-1))}};
+function tick(now){if(anim){elapsed+=(now-last)*+$('rate').value;last=now;const delta=Math.floor(elapsed/100);if(delta){elapsed-=100*delta;render(index+delta);if(index===rows.length-1)play(false)}}requestAnimationFrame(tick)}
+const keys=[...new Set(runs.map(r=>r.group))];for(const [k,test] of Object.entries(filters))if(runs.some(test))keys.push(k);
+options($('subset'),keys.map(k=>[k,k]));$('subset').onchange=choose;$('name').onchange=load;choose();requestAnimationFrame(tick);
+</script></html>

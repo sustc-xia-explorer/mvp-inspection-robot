@@ -1,0 +1,60 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width">
+<title>NeuPAN · 速度适配仿真</title>
+<style>
+body{background:#f2f6fa;color:#133152;font:16px system-ui;margin:0 auto;max-width:980px;padding:2vw}
+header,nav,section{display:flex;align-items:center;flex-wrap:wrap;gap:12px}header{justify-content:space-between}
+article{background:#fff;padding:2%;border:1px solid #dae5ea;border-radius:14px}h2{font-size:21px}
+select,button{font:inherit;padding:7px 12px;background:white;border:1px solid #94acbb;border-radius:7px;color:inherit}
+button{background:#133152;color:white;cursor:pointer}canvas{width:100%;display:block}
+input{flex:1;min-width:110px}small,p{color:#506780}b{color:#1261bf}section{min-height:55px}
+</style>
+<header><h2>NeuPAN　速度适配仿真</h2><select id="trial"></select></header>
+<small id="profile"></small><article><section id="info"></section><canvas width="960" height="620" id="map"></canvas>
+<nav><button id="play">播放</button><input id="seek" type="range" min="0" value="0"><span id="time"></span>
+<select id="rate"><option>1</option><option selected>2</option><option>4</option><option>8</option></select>倍
+<button id="near">最近时刻</button></nav>
+<p id="score"></p><small>虚线为参考路线，蓝线为实际轨迹及速度，橙色为行人，灰色为固定障碍。速度图中<b>蓝线为实速</b>，<span style="color:#067352">绿线为下发指令</span>，<span style="color:#8447ab">紫线为各帧预测末速</span>，红点表示近距急停请求。虚线标出 0.50 m/s。网格间距 1 m，净距取当前 0.1 s 内的最小值。</small></article>
+<script>
+const runs=__RUNS__, $=id=>document.getElementById(id),c=$('map').getContext('2d'),seek=$('seek');
+let run,playing=false,start=0,base=0;
+const labels={weave:'静态交错穿行',promenade:'双向人流',atrium:'室内混行',near:'近距横穿',middle:'中距横穿',far:'远距横穿',farhold:'远处入道停留',faropp:'远距对向',farslow:'远距慢行',stay:'门洞停留再启动',opposing:'对向侧让',block:'持续堵路',straight:'直线',hall:'走廊',turn:'带墙直角',gate:'门洞',reversal:'折返',occlusion:'遮挡',mixed:'混合'};
+const state={clear:'跟随路线',repaired:'更新绕行路线',paused_inside_gate:'门洞被占用',close_crossing_pause:'确认是否停留',crossing_occupied:'横穿冲突',crossing_clearance_check:'确认通道清空',rejoined_original:'返回原路线'};
+runs.forEach(({stats:s},i)=>$('trial').add(new Option((labels[s.case]||'横穿 '+(Number(s.case.slice(5))/100).toFixed(1)+' m/s')+' · seed '+s.seed+' · '+(s.collision?'碰撞':!s.arrived?'未到达':s.passed?'无碰撞 · 严格通过':'无碰撞 · 未过原门槛'),i)));
+function line(ps,color,w=2){c.beginPath();for(const [x,y] of ps)c.lineTo(x,y);c.strokeStyle=color;c.lineWidth=w;c.stroke()}
+function draw(){
+ const {scene:s,stats:m,frames:f}=run,i=+seek.value,[t,x,y,a,v,g,px,py,r,q,end,hard,failed]=f[i];
+ const range=Math.max(4.3,...s.walls.flatMap(z=>[Math.abs(z[0]),Math.abs(z[2])])),K=Math.min(94,460/range);
+ c.clearRect(0,0,960,620);c.save();c.translate(480,245);c.scale(K,-K);
+ for(let j=-Math.floor(range);j<=range;j++)line([[j,-2.5],[j,2.5]],'#e2ecf0',1/K);
+ for(let j=-2;j<=2;j++)line([[-range,j],[range,j]],'#e2ecf0',1/K);
+ for(const [x,y,u,v] of s.walls)line([[x,y],[u,v]],'#8293a1',.055);
+ c.setLineDash([.09,.09]);line(s.path,'#65758c',.023);c.setLineDash([]);
+ line(f.slice(0,i+1).map(z=>[z[1],z[2]]),'#1261bf',.028);
+ function circle(x,y,r,color){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=color;c.fill()}
+ for(const [u,w,r] of s.static)circle(u,w,r,'#596c7a');
+ circle(...s.path.at(-1),.08,'#0f9974');
+ if(px!=='')circle(px,py,s.actors[0].radius,'#e78008');
+ c.translate(x,y);c.rotate(a);const [l,b]=s.body;c.fillStyle='#1261bf';c.fillRect(-l/2,-b/2,l,b);
+ line([[-.07,.09],[.11,0],[-.07,-.09]],'white',.03);c.restore();
+ const X=j=>74+j*812/(f.length-1),Y=v=>596-145*v;
+ for(const v0 of [0,.5]){c.setLineDash([5,4]);line([[74,Y(v0)],[886,Y(v0)]],'#8293a1',1);c.fillStyle='#53697d';c.font='15px system-ui';c.fillText(v0.toFixed(2),27,Y(v0)+5)}
+ c.setLineDash([]);
+ for(const [k,color] of [[10,'#9552b4'],[9,'#09996f'],[4,'#1261bf']]){
+   let points=[];
+   f.forEach((z,j)=>{if(z[k]!=null)points.push([X(j),Y(z[k])]);else{line(points,color);points=[]}});
+   line(points,color,k===4?2.5:1.5)
+ }
+ f.forEach((z,j)=>{if(z[11])circle(X(j),Y(z[4]),2.6,'#d62445')});
+ line([[X(i),500],[X(i),598]],'#e78008');
+ $('info').textContent=(g<=0?'碰撞':hard?'近距急停':failed?'QP 失败':state[r]||r||'跟随路线')+'　实速 '+v.toFixed(3)+' m/s　指令 '+q.toFixed(3)+' m/s　预测末速 '+(end==null?'—':end.toFixed(3)+' m/s')+'　净距 '+(100*g).toFixed(1)+' cm';
+ $('time').textContent=t.toFixed(1)+' / '+m.time.toFixed(1)+' s';
+}
+function pause(){playing=false;$('play').textContent='播放'}
+function change(){pause();run=runs[+$('trial').value];seek.max=run.frames.length-1;seek.value=0;const m=run.stats;
+ $('profile').textContent=m.profile+'　预测 '+m.horizon+' s　近距急停 '+m.hard+' 帧　QP 失败 '+m.qp_fail+' 帧';
+ $('score').textContent='峰值 '+m.peak+' m/s　≥0.50 m/s '+m.fast_s+' s　途中停车 '+m.stop_s+' s　最小净距 '+(m.gap*100).toFixed(1)+' cm　清空后恢复 '+(m.releases.map(z=>z.recovery===null?'未恢复':z.recovery+' s').join(' / ')||'无清空事件');draw()}
+function tick(now){if(!playing)return;seek.value=base+Math.floor((now-start)*$('rate').value/100);draw();if(seek.value===seek.max)pause();else requestAnimationFrame(tick)}
+$('play').onclick=()=>{if(playing)return pause();if(seek.value===seek.max)seek.value=0;start=performance.now();base=+seek.value;playing=true;$('play').textContent='暂停';requestAnimationFrame(tick)};
+$('near').onclick=()=>{pause();const a=run.frames.map(z=>z[5]);seek.value=a.indexOf(Math.min(...a));draw()};
+$('trial').onchange=change;seek.oninput=()=>{pause();draw()};$('rate').onchange=()=>{base=+seek.value;start=performance.now()};change()
+</script></html>

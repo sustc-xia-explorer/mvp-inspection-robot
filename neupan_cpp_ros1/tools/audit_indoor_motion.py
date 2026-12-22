@@ -12,9 +12,11 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from simulation_test import ray_range, sensor_pose
+import fw_mini_sim_sensor as mid
+import numpy as np
 
 
-def walls_from_rectangles(world):
+def walls_from_rectangles(world, calibrated=False):
     walls = []
     for item in world['obstacles']:
         shape, pose = item['shape'], item['pose']
@@ -24,11 +26,23 @@ def walls_from_rectangles(world):
         a, b = shape['length']/2., shape['width']/2.
         corners = [(pose['x']+c*x-s*y, pose['y']+s*x+c*y)
                    for x,y in [(a,b),(-a,b),(-a,-b),(a,-b)]]
-        walls.extend((*u,*v) for u,v in zip(corners,corners[1:]+corners[:1]))
+        height = shape.get('height', item.get('height', mid.SCENE['wall_height']))
+        for u,v in zip(corners,corners[1:]+corners[:1]):
+            walls.append((*u,*v,height) if calibrated else (*u,*v))
     return walls
 
 
-def visible_returns(pose, sensor, walls, discs, target):
+def visible_returns(pose, sensor, walls, discs, target, frame=0):
+    if sensor.get('model') == mid.SPEC['model']:
+        # Estimate line of sight using the calibrated rays at the recorded pose.
+        # Count unique nearest angular bins, not every point in a vertical stack.
+        surfaces = [(*d[:3], d[5]) for d in discs]
+        _, _, cloud, ranges, _ = mid.measure(pose, walls, surfaces, frame)
+        p = mid.to_map(pose,cloud[:,:2])
+        match = np.abs(np.linalg.norm(p-target[:2],axis=1)-target[2]) < 1e-5
+        ids = np.floor((np.arctan2(cloud[:,1],cloud[:,0])+math.pi)/mid.INC).astype(int)%mid.BINS
+        nearest = np.abs(np.hypot(cloud[:,0], cloud[:,1])-ranges[ids]) < 1e-6
+        return len(np.unique(ids[match & nearest]))
     # Count ideal line-of-sight returns. ROS projection/confirmation may
     # still lose them. Never count an occluded walker as a missed detection.
     x, y, yaw = sensor_pose(pose, sensor['offset'])
@@ -59,7 +73,12 @@ def audit(folder):
     if verification.get('profile_sha256',run['config_sha256']) != run['config_sha256']:
         raise ValueError('Profile mismatch')
     scene = yaml.safe_load((world/'scenario.yaml').read_text())
-    walls = walls_from_rectangles(yaml.safe_load((world/'map.yaml').read_text()))
+    calibrated = scene['sensor'].get('model') == mid.SPEC['model']
+    if calibrated:
+        model = json.loads((world/'sensor_model.json').read_text())
+        if model['calibration_sha256'] != mid.fingerprint():
+            raise ValueError('Use the calibration snapshot from this run')
+    walls = walls_from_rectangles(yaml.safe_load((world/'map.yaml').read_text()), calibrated)
     diag = json.loads((folder/'diagnostics.json').read_text())
     forecasts = dict(json.loads((folder/'replay.json').read_text())['forecasts'])
     times = sorted(forecasts)
@@ -71,20 +90,21 @@ def audit(folder):
     samples = collections.defaultdict(list)
     with (world/'dynamic_obstacles.csv').open() as stream:
         for r in csv.DictReader(stream):
-            samples[float(r['time'])].append(tuple(float(r[k]) for k in ('x','y','radius','vx','vy')))
+            disc = tuple(float(r[k]) for k in ('x','y','radius','vx','vy'))
+            samples[float(r['time'])].append((*disc, float(r.get('height',mid.SCENE['pedestrian_height']))))
     first_motion = min((t for t,discs in samples.items()
-                        if any(math.hypot(*d[3:])>.001 for d in discs)),default=math.inf)
+                        if any(math.hypot(*d[3:5])>.001 for d in discs)),default=math.inf)
     static_phase = [d for d in diag if d['time'] < stamps[0]*1e-9+goal['wall_seconds']+first_motion]
     false_motion = [d for d in static_phase if int(d.get('dynamic_tracks',0)) > 0]
     blocked = [r for r in diag if r.get('local_avoidance_blocked')=='true']
     visible, aligned, matched = [], [], []
-    for t, discs in samples.items():
+    for index, (t, discs) in enumerate(samples.items()):
         for d in discs:
-            if math.hypot(*d[3:]) < config['dynamic_avoidance']['moving_speed']:
+            if math.hypot(*d[3:5]) < config['dynamic_avoidance']['moving_speed']:
                 continue
             j = nearest(wall, t)
             pose = [float(trace[j][k]) for k in ('x','y','yaw')]
-            if visible_returns(pose, scene['sensor'], walls, discs, d)<4:
+            if visible_returns(pose, scene['sensor'], walls, discs, d, index)<4:
                 continue
             visible.append(t)
             if not times:

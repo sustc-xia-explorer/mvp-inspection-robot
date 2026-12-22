@@ -14,9 +14,47 @@
 
 #include <stdexcept>
 
+#if defined(__x86_64__) && defined(__SSE2__)
+#include <xmmintrin.h>
+#endif
+
 #include "neupan/tensor_io.hpp"
 
 namespace neupan {
+
+namespace {
+// The FW-mini network contains subnormal float32 weights. On some CPUs,
+// underflowing products in its dense layers incur a large latency penalty.
+// Limit FTZ/DAZ to this thread's inference call, never the QP or geometry.
+class ScopedInferenceMode {
+ public:
+  explicit ScopedInferenceMode(bool enable) {
+#if defined(__x86_64__) && defined(__SSE2__)
+    if (enable) {
+      saved_ = _mm_getcsr();
+      constexpr unsigned kDaz = 1u << 6;
+      _mm_setcsr(saved_ | _MM_FLUSH_ZERO_ON | kDaz);
+      restore_ = true;
+    }
+#else
+    (void)enable;
+#endif
+  }
+  ~ScopedInferenceMode() {
+#if defined(__x86_64__) && defined(__SSE2__)
+    if (restore_) _mm_setcsr(saved_);
+#endif
+  }
+  ScopedInferenceMode(const ScopedInferenceMode&) = delete;
+  ScopedInferenceMode& operator=(const ScopedInferenceMode&) = delete;
+
+ private:
+#if defined(__x86_64__) && defined(__SSE2__)
+  unsigned saved_ = 0;
+  bool restore_ = false;
+#endif
+};
+}  // namespace
 
 MLP MLP::load(const std::string& path) {
   const TensorFile tf = TensorFile::load(path);
@@ -78,7 +116,8 @@ MLP MLP::load(const std::string& path) {
   return mlp;
 }
 
-MatF MLP::forward(const MatF& X) const {
+MatF MLP::forward(const MatF& X, bool flush_denormals) const {
+  const ScopedInferenceMode mode(flush_denormals);
   MatF h = X;
   for (const auto& layer : layers) {
     switch (layer.type) {

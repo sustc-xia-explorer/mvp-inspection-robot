@@ -13,6 +13,7 @@
 #pragma once
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <limits>
 
@@ -70,6 +71,7 @@ class NeuPANPlanner {
 
   struct Info {
     bool arrive = false;
+    double approach_cap = 0.;
     bool stop = false;
     bool braking = false;
     Vec2 raw_action = Vec2::Zero();  // requested action before the output guard
@@ -97,7 +99,7 @@ class NeuPANPlanner {
     bool crossing_conflict=false,yielding_stopped=false;
     bool observing=false,bypassing=false,oncoming=false;
     double observation_gap=-1.,observation_limit=0.;
-    double solved_zero_seconds=0.;
+    double solved_zero_seconds=0., seed_heading=0.;
     double passage_offset=0.,passage_speed_limit=0.;
     double passage_side_clearance=0.,passage_margin=0.;
   };
@@ -119,6 +121,7 @@ class NeuPANPlanner {
   const Vec2& measuredMotion() const { return measured_motion_; }
   void setCommandInterval(double seconds);
   void setObstacleTimestamp(double seconds) { obstacle_stamp_=seconds; }
+  void setScanAge(double seconds) { scan_age_=seconds; }
   void setReferenceSpeed(double speed) { ref_speed_ = speed; }
   // Override the internal nominal control sequence (testing / bridging).
   void setCurVelArray(const Mat2X& u) { cur_vel_array_ = u; }
@@ -142,6 +145,7 @@ class NeuPANPlanner {
   }
   double collisionThreshold() const { return cfg_.collision_threshold; }
   const Config& config() const { return cfg_; }
+  const DynamicPrediction::Output& obstaclePrediction() const { return dynamic_prediction_.lastOutput(); }
   bool isOmni() const { return cfg_.kinematics == Kinematics::Omni; }
   bool isDualAckermann() const { return cfg_.kinematics == Kinematics::DualAckermann; }
   // Only an external observed-free-space/map check may grant this. A front
@@ -162,14 +166,21 @@ class NeuPANPlanner {
   PAN pan_;
   DynamicPrediction dynamic_prediction_;
   CrossingGuard crossing_guard_;
+  double approach_cap_=0.;  // computed from this scan only
   Passage passage_;
   double passage_stamp_=-1.,passage_hold_distance_=0.;
   int passage_clear_=0;
   PassingBay bay_;
   double bay_wait_=0.,bay_clear_=0.;
+  std::optional<Vec2> passing_center_;
+  struct LaneAnchor { Vec2 center; double offset; size_t segment; };
+  std::optional<LaneAnchor> next_anchor_,rear_anchor_;
+  std::size_t stopped_turn_track_=0;
+  std::vector<std::size_t> yielding_tracks_;
+  bool encounter_waited_=false;  // telemetry only
   bool bay_approach_=false;
   bool recovering_=false;
-  double solved_zero_seconds_=0.;
+  double solved_zero_seconds_=0., scan_age_=0.;
   double obstacle_stamp_=std::numeric_limits<double>::quiet_NaN(),dynamic_clock_=0.;
   double ref_speed_;
   Mat2X cur_vel_array_;  // (2, T)
@@ -181,6 +192,15 @@ class NeuPANPlanner {
   Vec2 emitCommand(const Vec2& requested, Info& info);
   void normalizeDirection();
   InitialPath::NomRef dualReference(const Vec3& state);
+  struct LaneCurve {
+    Vec2 origin,forward;
+    double s0,y0,s1,y1,s2;
+    Vec2 shift(const Vec2&) const;
+  };
+  void driveReference(const Vec3&, InitialPath::NomRef&, const Vec2& target,
+                      double desired, const Vec2& lane_shift, const LaneCurve* curve=nullptr) const;
+  void encounterReference(const Vec3&, const Mat2X&, const DynamicPrediction::Output&,
+                          InitialPath::NomRef&, Info&);
   enum class DualPhase { Drive, BrakeToTurn, Spin, BrakeToDrive, AwaitCoverage };
   DualPhase dual_phase_=DualPhase::Drive;
   std::vector<Vec2> dual_route_;
@@ -197,6 +217,10 @@ class NeuPANPlanner {
   LocalDetour last_local_search_;
   const char* dualPhaseName() const;
   void clearDualPath() {
+    passing_center_.reset();encounter_waited_=false;
+    next_anchor_.reset();rear_anchor_.reset();
+    stopped_turn_track_=0;
+    yielding_tracks_.clear();pan_.nrmp().clearEncounter();
     passage_={};passage_stamp_=-1.;passage_hold_distance_=0.;passage_clear_=0;
     crossing_guard_.reset();recovering_=false;solved_zero_seconds_=0.;
     bay_={};bay_wait_=bay_clear_=0.;bay_approach_=false;

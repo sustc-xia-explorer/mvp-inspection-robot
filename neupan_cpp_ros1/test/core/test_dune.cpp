@@ -123,3 +123,28 @@ TEST(Dune, ForwardMatchesPython) {
   // identical sorting => identical point selection
   EXPECT_LT(max_pt_diff, 1e-9);
 }
+
+#if defined(__x86_64__) && defined(__SSE2__)
+#include <xmmintrin.h>
+#endif
+
+TEST(Dune, MiniInferenceModeIsScopedAndPreservesNetworkOutput) {
+  const auto model = neupan::MLP::load(std::string(NEUPAN_MODEL_DIR) + "/fw_mini.bin");
+  neupan::MatF points(2, 1600);
+  for (int i = 0; i < points.cols(); ++i) {
+    const float r = 8.f * (i % 53) / 52.f;
+    points.col(i) << r * std::cos(.43f * i), r * std::sin(.43f * i);
+  }
+  const auto reference = model.forward(points);
+#if defined(__x86_64__) && defined(__SSE2__)
+  const unsigned saved = _mm_getcsr();
+#endif
+  const auto fast = model.forward(points, true);
+#if defined(__x86_64__) && defined(__SSE2__)
+  EXPECT_EQ(saved, _mm_getcsr());
+#endif
+  ASSERT_TRUE(fast.allFinite());
+  const double error = (fast - reference).cwiseAbs().maxCoeff();
+  EXPECT_LE(error, 1.e-6);
+  std::printf("FW-mini MLP max abs difference on 1600 points: %.9g\n", error);
+}

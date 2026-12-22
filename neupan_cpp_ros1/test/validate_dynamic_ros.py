@@ -9,6 +9,7 @@ import os
 from pathlib import Path
 import signal
 import socket
+import sys
 import subprocess
 import time
 import xmlrpc.client
@@ -40,15 +41,21 @@ def main():
     parser.add_argument('--config',type=Path,default=package/'config/fw_mini_dual_ackermann.yaml')
     parser.add_argument('--output',type=Path,required=True)
     parser.add_argument('--seconds',type=float,default=120.)
+    parser.add_argument('--fastlio',action='store_true',help='Use ROS1 FAST-LIO with simulated Livox messages')
     parser.add_argument('--rviz',action='store_true',help='Start RViz and verify live topic subscriptions')
     parser.add_argument('--fixed-speed',action='store_true',help='Disable the optional ROS approach speed cap')
     parser.add_argument('--seed',type=int,help='Override random motion. Inapplicable to keyframed scenes.')
     args=parser.parse_args()
+    if (package.parent/'STOP_SIMULATION').exists():parser.error('STOP_SIMULATION present')
     if args.rviz and not os.environ.get('DISPLAY'):parser.error('RViz needs DISPLAY')
+    sys.path.insert(0,str(package/'scripts'))
+    import fw_mini_sim_sensor as mid
     scenario=yaml.safe_load(args.scenario.read_text())
+    scenario['sensor']=mid.sensor_config()
     validation=scenario.get('validation',{})
     planner=yaml.safe_load(args.config.read_text())
     args.output=args.output.resolve();args.output.mkdir(parents=True,exist_ok=False)
+    mid.save_metadata(args.output,fastlio=args.fastlio)
     if args.seed is not None:
         if any('keyframes' in obj for obj in scenario['dynamic_obstacles']['objects']):
             parser.error('A scripted scenario does not use a motion seed')
@@ -56,6 +63,7 @@ def main():
         scenario['map_file']=str((args.scenario.resolve().parent/scenario['map_file']).resolve())
         args.scenario=args.output/'scenario.yaml'
         args.scenario.write_text(yaml.safe_dump(scenario,sort_keys=False))
+    (args.output/'scenario_snapshot.yaml').write_text(yaml.safe_dump(scenario,sort_keys=False))
     # No inherited ROS master or hardware control namespace can enter this test.
     with socket.socket() as s:s.bind(('127.0.0.1',0));port=s.getsockname()[1]
     os.environ['ROS_MASTER_URI']=f'http://127.0.0.1:{port}'
@@ -135,6 +143,7 @@ def main():
               rospy.Subscriber(ns+'scan',LaserScan,counted,callback_args='scan',queue_size=5)]
         f=(args.output/'launch.log').open('w');streams.append(f)
         launch=subprocess.Popen(['roslaunch',str(package/'launch/sim_dynamic_avoidance.launch'),
+            'fastlio:='+str(args.fastlio).lower(),
             'use_rviz:='+str(args.rviz).lower(),'auto_goal:=true','scenario_file:='+str(args.scenario.resolve()),
             'dynamic_approach_speed:='+str(not args.fixed_speed).lower(),
             'config_file:='+str(args.config.resolve()),'output:='+str(args.output/'world')],

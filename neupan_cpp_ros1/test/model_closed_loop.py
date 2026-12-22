@@ -16,11 +16,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
 from rviz_sim import World
+import fw_mini_sim_sensor as mid
 from planar_kinematics import PlanarPlant, rotate_vector, control_difference
 from simulation_test import clearance, create_output_directory
 
 
 def main():
+    mid.check_pause()
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--binary', type=Path, required=True)
     p.add_argument('--config', type=Path, default=ROOT/'config/fw_mini_omni.yaml')
@@ -29,6 +31,7 @@ def main():
     a = p.parse_args()
     cfg = yaml.safe_load(a.config.read_text()); model = cfg['robot']['kinematics']
     a.output=create_output_directory(a.output.expanduser().resolve())
+    mid.save_metadata(a.output)
     print('Results:',a.output,flush=True)
     # Lateral movement, diagonal at rotated body yaw, reversal, hard right angle,
     # narrow corridor and an A* detour around an obstacle exercise direction changes.
@@ -59,14 +62,15 @@ def main():
         scene=case.get('scene',dict(circles=[],walls=[])); min_gap=math.inf; solved=0; arrived=False
         max_rates=[0.,0.]; max_speed=0.; max_yaw_drift=0.; rows=[]; dt=cfg['step_time']
         began=time.monotonic()
+        sensor=mid.Sensor(cfg)
+        actual=(0.,0.)
         for tick in range(1600):
-            obs=[]
             if 'world' in case:
-                _,obs=case['world'].scan(state)
+                observation=case['world'].observe(sensor,state,actual,dt)
             else:
-                for x1,y1,x2,y2 in scene['walls']:
-                    for i in range(81): obs.append((x1+(x2-x1)*i/80,y1+(y2-y1)*i/80))
-            response=query('STEP '+' '.join(map(str,state))+' '+str(len(obs))+' '+
+                observation=sensor.observe(state,scene['walls'],scene['circles'],actual,dt)
+            obs=observation.points
+            response=query('STEP '+' '.join(map(str,observation.pose))+' '+str(len(obs))+' '+
                            ' '.join(str(x) for xy in obs for x in xy))
             values=list(map(float,response.split())); action=values[:2]; solved+=bool(values[2])
             stop=bool(values[3]); arrived=bool(values[4]); previous=plant.control

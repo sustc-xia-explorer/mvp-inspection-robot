@@ -116,3 +116,96 @@ TEST(Nrmp, SolveMatchesCvxpy) {
       "max objective rel diff %.3e\n",
       n_solves, max_action_diff, max_u0_scale, max_obj_rel);
 }
+
+TEST(Nrmp, CompactSlackKeepsBothActiveAndInactiveObstacleCosts) {
+  const int T = 5;
+  const Robot robot = Robot::diffRectangle(T, .15, Vec2(.82, 1.2),
+                                           Vec2(1.3, 2.2), .495, .36);
+  NRMPParams p;
+  p.max_num = 2;
+  p.d_min = .26;
+  p.d_max = .4;
+  p.ro_obs = 600.;
+  NRMP qp(robot, p);
+  Mat3X s = Mat3X::Zero(3, T + 1);
+  Mat2X u = Mat2X::Zero(2, T);
+  const Vec ref = Vec::Constant(T, .6);
+  std::vector<Mat> normals(T, Mat::Zero(2, 2));
+  std::vector<Vec> rhs(T, Vec2(-.17, -2.));
+  for (auto& stage : normals) stage.col(0) << -1., 1.;
+  auto solve = [&] { return qp.solve(s, u, s, ref, normals, rhs); };
+  const auto full = solve();
+  ASSERT_TRUE(full.success);
+  p.compact_qp = true;
+  qp.updateParams(p);
+  const auto compact = solve();
+  ASSERT_TRUE(compact.success);
+  EXPECT_NEAR(full.objective, compact.objective, 1e-3);
+  EXPECT_LT((full.u - compact.u).cwiseAbs().maxCoeff(), 1e-4);
+  EXPECT_LT((full.d - compact.d).cwiseAbs().maxCoeff(), 1e-4);
+  p.ro_obs = 0.;
+  EXPECT_THROW(qp.updateParams(p), std::invalid_argument);
+  p.ro_obs = 600.;
+  p.solver_eps = 0.;
+  EXPECT_THROW(qp.updateParams(p), std::invalid_argument);
+  p.solver_eps = .001;
+  EXPECT_THROW(NRMP(robot, p), std::invalid_argument);
+}
+
+TEST(Nrmp, FirstCommandLeavesRoomForTheNextFasterControlTick) {
+  const int T = 6;
+  auto robot = Robot::rectangle(Kinematics::DualAckermann, T, .15,
+                                Vec2(.82, 1.2), Vec2(1.3, 2.2), .495, .36);
+  robot.dual.curvature_reference = true;
+  robot.dual.wheel_speed_limit = .98;
+  robot.dual.command_linear_jerk = 5.;
+  robot.dual.command_angular_jerk = 7.;
+  NRMPParams p;
+  p.check_next_tick = true;
+  p.max_num = 1;
+  p.q_s = Vec3(1.25, 1.25, 3.);
+  const double h = .1;
+  const double k = robot.dual.rollingCurvature();
+  for (double sign : {-1., 1.}) {
+    const Vec2 prev(.25, sign * .42), accel(-.6, sign * .9);
+    const Mat3X s = Mat3X::Zero(3, T + 1);
+    Mat3X target = s;
+    target.row(2).setConstant(sign * 1.5);
+    const auto output = NRMP(robot, p).solve(s, Mat2X::Zero(2, T), target,
+        Vec::Zero(T), {}, {}, &prev, h, &accel);
+    ASSERT_TRUE(output.success);
+    const Vec2 extrapolated = 2. * output.u.col(0) - prev;
+    EXPECT_LE(std::abs(extrapolated.y()) - k * extrapolated.x(),
+              (k * 5. + 7.) * h * h + 1e-4);
+    const double radius = robot.dual.wheelOrbitRadius();
+    EXPECT_LE(extrapolated.x() + radius * std::abs(extrapolated.y()),
+              robot.dual.wheel_speed_limit + (5. + radius * 7.) * h * h + 1e-4);
+  }
+}
+
+TEST(Nrmp, PenalizedYawRateReducesSustainedTurnWithoutClippingCommands) {
+  const int T = 6;
+  auto robot = Robot::rectangle(Kinematics::DualAckermann, T, .15,
+                                Vec2(.82, 1.2), Vec2(1.3, 2.2), .495, .36);
+  robot.dual.curvature_reference = true;
+  robot.dual.wheel_speed_limit = .98;
+  const Mat3X s = Mat3X::Zero(3, T + 1);
+  Mat3X target = s;
+  target.row(2).setConstant(.45);
+  NRMPParams p;
+  p.max_num = 1;
+  NRMP qp(robot, p);
+  auto solve = [&] {
+    return qp.solve(s, Mat2X::Zero(2, T), target, Vec::Constant(T, .6), {}, {});
+  };
+  const auto free = solve();
+  ASSERT_TRUE(free.success);
+  p.yaw_rate_weight = 2.;
+  qp.updateParams(p);
+  const auto bounded = solve();
+  ASSERT_TRUE(bounded.success);
+  EXPECT_LT(bounded.u.row(1).norm(), free.u.row(1).norm());
+  EXPECT_GT(bounded.u(1, 0), 0.);
+  p.yaw_rate_weight = -1.;
+  EXPECT_THROW(qp.updateParams(p), std::invalid_argument);
+}

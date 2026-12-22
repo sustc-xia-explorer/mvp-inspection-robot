@@ -1,0 +1,96 @@
+<!doctype html><html lang="zh-CN"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuPAN V11 · 室内导航回放</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2f5;color:#19304b;font:15px 'Noto Sans CJK SC','Microsoft YaHei',sans-serif}
+main{max-width:1420px;margin:0 auto;padding:14px 22px}nav,footer{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+nav{margin-bottom:12px}select,button{font:inherit;border:1px solid #c6d3db;color:inherit;padding:8px 13px;border-radius:7px;background:white;cursor:pointer}
+button.primary{color:white;background:#144e77;border-color:#144e77;padding:8px 22px}button:hover{border-color:#198d91}
+canvas{display:block;width:100%;border-radius:12px;background:white}select#trial{min-width:290px;max-width:100%;flex:1}
+input{accent-color:#098578}#seek{flex:1;min-width:105px}footer{margin-top:12px}#time{font-variant-numeric:tabular-nums}p{color:#526a7c;font-size:14px}
+</style>
+<main><nav><select aria-label="场景" id="trial"></select><label><input id="scan" type="checkbox" checked> 激光点</label><label><input id="plan" type="checkbox" checked> 预测轨迹</label><button id="near">最近时刻</button><button id="fault">下一次求解失败</button></nav>
+<canvas width="1440" height="810" id="map"></canvas>
+<footer><button class="primary" id="play">播放</button><span id="time"></span><input type="range" min="0" value="0" id="seek" aria-label="时间"><select id="rate" aria-label="倍速"><option value=".5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option></select></footer>
+<p>拖动进度条查看任一时刻，空格播放或暂停，方向键逐帧查看。轨迹来自控制器逐帧输出。橙色障碍物位置和净距来自仿真真值，规划器只读取扫描点和车辆状态。净距取当前控制周期内的最小值。</p></main>
+<script>
+const runs=__DATA__;
+const $=id=>document.getElementById(id), c=$('map').getContext('2d'), slider=$('seek');
+const titles={weave:'静态交错穿行',promenade:'双向人流',atrium:'室内混行',straight:'直线巡航',hall:'走廊通行',turn:'带墙直角',gate:'门洞通行',opposing:'对向侧让',reversal:'行人折返',block:'持续堵路',stay:'停留再启动',occlusion:'遮挡横穿',mixed:'门洞与横穿',near:'近距离横穿',middle:'中距离横穿',far:'远距离横穿',farhold:'远处入道停留',farslow:'远处慢行',faropp:'远距离对向'};
+const navy='#172f49',muted='#607688',aqua='#008478',blue='#1763ba',orange='#df6b21',plum='#824abf',red='#bc304b',lineGrey='#dce6ec';
+function title(s){return titles[s.case]||'横穿 '+(Number(s.case.slice(5))/100).toFixed(1)+' m/s'}
+function text(str,x,y,n=18,color=navy,weight=500,align='left'){
+ c.font=weight+' '+n+'px "Noto Sans CJK SC","Microsoft YaHei",sans-serif';c.fillStyle=color;c.textAlign=align;c.textBaseline='middle';c.fillText(str,x,y)}
+function box(x,y,w,h,r,bg){c.beginPath();c.moveTo(x+r,y);c.arcTo(x+w,y,x+w,y+h,r);c.arcTo(x+w,y+h,x,y+h,r);c.arcTo(x,y+h,x,y,r);c.arcTo(x,y,x+w,y,r);c.fillStyle=bg;c.fill()}
+function path(ps,col,w,dash=[]){if(!ps.length)return;c.beginPath();c.setLineDash(dash);c.lineWidth=w;c.strokeStyle=col;c.lineJoin='round';c.lineCap='round';ps.forEach(([x,y],i)=>i?c.lineTo(x,y):c.moveTo(x,y));c.stroke();c.setLineDash([])}
+function dot(x,y,r,col){c.fillStyle=col;c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill()}
+let id=0,playing=false,t0=0,origin=0,handle;
+function draw(i){
+ let {stats:s,frames:f,walls,fixed,path:route,body,steps,step,dt}=runs[id];
+ i=Math.max(0,Math.min(f.length-1,i));slider.value=i;
+ const [t,x,y,a,v,w,g,hard,fail,tr,plan,scan,people]=f[i];
+ c.fillStyle='#f2f6f8';c.fillRect(0,0,1440,810);
+ c.fillStyle='#122c45';c.fillRect(0,0,1440,92);
+ path([[38,57],[55,33],[70,58],[88,33]],'#54dcc5',6);
+ text('NeuPAN',108,44,31,'white',700);text('V11',266,46,20,'#81dfcf',700);
+ text(title(s),367,44,27,'#fff',600);text('SEED  '+s.seed,733,46,16,'#adbfce',600);
+ text('FW-mini    /    '+(s.chassis==='ideal'?'理想底盘':'有限响应底盘')+'    /    测距延迟 '+Math.round(s.scan_delay_s*1000)+' ms',1401,46,19,'#eaf3f9',500,'right');
+ box(26,112,1030,535,14,'white');box(1074,112,340,535,14,'white');box(26,665,1388,124,14,'white');
+ let ext=Math.max(...walls.flatMap(z=>[Math.abs(z[0]),Math.abs(z[2])])),ey=Math.max(...walls.flatMap(z=>[Math.abs(z[1]),Math.abs(z[3])]));
+ const k=Math.min(970/(2*ext),445/(2*ey)),X=z=>541+z*k,Y=z=>354-z*k,P=([x,y])=>[X(x),Y(y)];
+ for(let j=-Math.floor(ext);j<=ext;j++)path([[X(j),Y(-ey)],[X(j),Y(ey)]],'#ebf0f4',1.2);
+ for(let j=-Math.floor(ey);j<=ey;j++)path([[X(-ext),Y(j)],[X(ext),Y(j)]],'#ebf0f4',1.2);
+ for(const [a,b,d,e] of walls)path([[X(a),Y(b)],[X(d),Y(e)]],'#879bab',6);
+ path(route.map(P),'#6f8798',2.5,[9,8]);
+ for(let [a,b,r] of fixed){dot(X(a),Y(b),k*r,'#4d6377');dot(X(a)-1,Y(b)-1,k*r*.74,'#62798e')}
+ const [gx,gy]=P(route[route.length-1]);dot(gx,gy,12,aqua);dot(gx,gy,8,'white');dot(gx,gy,4,aqua);
+ if($('scan').checked)for(let [a,b] of scan)dot(X(a),Y(b),2.7,'#284361');
+ people.forEach(([a,b,r],j)=>{
+  const seq=f.slice(Math.max(i-14,0),i+1).map(z=>P(z[12][j]));
+  path(seq,'#f4c9ac',4);
+  dot(X(a),Y(b),k*r+2,'white');dot(X(a),Y(b),k*r,orange);
+  let [x0,y0]=seq[0],dx=X(a)-x0,dy=Y(b)-y0;
+  if(Math.hypot(dx,dy)>4){c.save();c.translate(X(a),Y(b));c.rotate(Math.atan2(dy,dx));path([[-3,-5],[4,0],[-3,5]],'#fff',2.3);c.restore()}
+ });
+ path(f.slice(0,i+1).map(z=>[X(z[1]),Y(z[2])]),blue,4);
+ if($('plan').checked&&plan.length){path(plan.map(P),plum,3.5);for(const pt of plan)dot(...P(pt),2.5,plum)}
+ c.save();c.translate(X(x),Y(y));c.rotate(-a);
+ const L=body[0]*k,B=body[1]*k;box(-L/2-2,-B/2-2,L+4,B+4,5,'#fff');box(-L/2,-B/2,L,B,4,hard?red:blue);
+ for(const e of [-1,1])for(const b of [-1,1])box(e*L*.295-4,b*B*.46-2,8,4,1,'#173457');
+ path([[-L*.09,-B*.24],[L*.16,0],[-L*.09,B*.24]],'#fff',2.7);c.restore();
+ let u=61;
+ for(const [label,col,kind] of [['参考线','#6f8798',0],['实走轨迹',blue,1],['预测轨迹',plum,1],['行人',orange,2],['固定障碍','#4d6377',2]]){
+   if(kind===2)dot(u+10,612,7,col);else path([[u,612],[u+26,612]],col,3.4,kind?[]:[5,5]);
+   text(label,u+36,612,17,muted);u+=kind===2?126:148;
+ }
+ text('网格 1 m',1019,612,16,muted,500,'right');
+ const finished=i===f.length-1;
+ const label=g<=0?'发生碰撞':hard?'近距急停':fail?'QP 未求解':finished&&s.arrived?'已到达':v<.01&&t>1?'静止':Math.abs(w)>.13?'转向中':tr?'跟踪动态目标':'沿线行驶';
+ text('当前速度',1100,150,18,muted);text(label,1387,150,18,fail||hard||g<=0?red:aqua,700,'right');
+ text(v.toFixed(3),1097,211,53,navy,700);text('m/s',1386,218,21,muted,500,'right');
+ box(1100,259,287,8,4,'#e3ebf1');box(1100,259,287*Math.min(1,Math.max(0,v)),8,4,aqua);
+ path([[1243.5,254],[1243.5,272]],navy,2);
+ let vals=[['当前净距',(100*g).toFixed(1)+' cm'],['全程均速',s.avg.toFixed(3)+' m/s'],['最小净距',(100*s.gap).toFixed(1)+' cm'],['途中停车',s.stop_s.toFixed(1)+' s'],['预测窗口',steps+' × '+step.toFixed(2)+' s'],['急停 / QP 失败',s.hard+' / '+s.qp_fail+' 帧']];
+ vals.forEach(([label,val],j)=>{let y=311+j*46;text(label,1101,y,17,muted);text(val,1387,y,20,navy,600,'right')});
+ const stamp=t.toFixed(1)+' / '+s.time.toFixed(1)+' s';box(1098,574,291,50,9,'#edf5f7');text(stamp,1243,598,22,navy,600,'center');$('time').textContent=stamp;
+ text('速度  m/s',55,700,17,muted);text('0.50',143,724,16,aqua,600,'right');text('0',143,767,15,muted,500,'right');
+ const xx=j=>164+1217*j/(f.length-1),yy=z=>767-z*86;
+ path([[164,767],[1381,767]],lineGrey,1.5);path([[164,724],[1381,724]],'#7ebcad',1.5,[6,6]);
+ const vel=f.map((r,j)=>[xx(j),yy(r[4])]);path(vel,'#c2d1dd',2.5);path(vel.slice(0,i+1),aqua,3);
+ path([[xx(i),681],[xx(i),768]],navy,1.5);dot(...vel[i],5,aqua);
+ for(let j=0;j<f.length;j++)if(f[j][7]||f[j][8])dot(...vel[j],4,red);
+}
+function stop(){playing=false;cancelAnimationFrame(handle);$('play').textContent='播放'}
+function choose(n){stop();id=n;$('trial').value=id;slider.max=runs[id].frames.length-1;$('fault').disabled=!runs[id].stats.qp_fail;draw(0)}
+function tick(now){if(!playing)return;let i=origin+Math.floor((now-t0)*Number($('rate').value)/(1000*runs[id].dt));draw(i);if(i>=+slider.max) stop();else handle=requestAnimationFrame(tick)}
+runs.forEach(({stats:s},i)=>$('trial').add(new Option(title(s)+'  ·  seed '+s.seed+'  ·  '+(s.collision?'碰撞':s.arrived?'到达':'未到达')+'  ·  均速 '+s.avg.toFixed(3)+' m/s  ·  QP 失败 '+s.qp_fail+' 帧',i)));
+$('trial').onchange=()=>choose(+$('trial').value);
+slider.oninput=()=>{stop();draw(+slider.value)};
+$('rate').onchange=()=>{origin=+slider.value;t0=performance.now()};
+$('play').onclick=()=>{if(playing)return stop();origin=slider.value===slider.max?0:+slider.value;t0=performance.now();playing=true;$('play').textContent='暂停';handle=requestAnimationFrame(tick)};
+$('near').onclick=()=>{stop();const a=runs[id].frames.map(r=>r[6]);draw(a.indexOf(Math.min(...a)))};
+$('fault').onclick=()=>{stop();const a=runs[id].frames;let j=a.findIndex((r,k)=>k>+slider.value&&r[8]);if(j<0)j=a.findIndex(r=>r[8]);if(j>=0)draw(j)};
+for(let k of ['scan','plan'])$(k).onchange=()=>draw(+slider.value);
+document.onkeydown=e=>{if(['INPUT','SELECT','BUTTON'].includes(e.target.tagName))return;if(e.key===' '){e.preventDefault();$('play').click()}if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();stop();draw(+slider.value+(e.key==='ArrowLeft'?-1:1))}};
+choose(0);
+</script></html>

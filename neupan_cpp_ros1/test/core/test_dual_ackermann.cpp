@@ -226,3 +226,30 @@ TEST(DualAckermann, ContinuousUTurnStillRequiresRearCoverage) {
   NeuPANPlanner::Info info;const auto u=p.forward(Vec3::Zero(),Mat2X(2,0),info);
   EXPECT_EQ(info.motion_phase,"await_rotation_clearance");EXPECT_NEAR(u.norm(),0.,1e-7);
 }
+
+static NeuPANPlanner speedPreviewPlanner() {
+  return NeuPANPlanner::fromYaml(std::string(NEUPAN_CONFIG_DIR)+"/../test/data/fw_mini_speed_v8_sim.yaml",
+                                std::string(NEUPAN_MODEL_DIR)+"/fw_mini.bin");
+}
+TEST(DualAckermann, PreviewIsOptInAndRequiresObservation) {
+  EXPECT_FALSE(planner().config().dual.preview_speed);
+  auto c=speedPreviewPlanner().config();
+  EXPECT_TRUE(c.dual.preview_speed);
+  c.dynamic_avoidance.enabled=false;
+  EXPECT_THROW(NeuPANPlanner::validate(c),std::runtime_error);
+}
+TEST(DualAckermann, PreviewSeparatesContinuousWallFromBlindOpening) {
+  auto cruise=[](int count) {
+    auto p=speedPreviewPlanner();
+    Vec3 pose=Vec3::Zero();
+    p.updateInitialPathFromGoal(pose,Vec3(7.,0.,0.));
+    Mat2X points(2,count);
+    for (int j=0;j<count;++j) points.col(j)=Vec2(.25+.05*j,1.);
+    NeuPANPlanner::Info info;
+    for (int i=0;i<30;++i) p.forward(pose,points,info);
+    return double(info.ref_s(0,info.ref_s.cols()-1));
+  };
+  const double clear=cruise(0);
+  EXPECT_NEAR(cruise(90),clear,1e-5);
+  EXPECT_LT(cruise(8),.45);
+}

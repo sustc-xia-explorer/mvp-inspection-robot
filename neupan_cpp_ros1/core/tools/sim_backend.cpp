@@ -1,6 +1,10 @@
 // Line protocol for deterministic closed-loop regression without ROS.
 // STEP/APPLIED use public planner actions: diff [v,w], omni WORLD [vx,vy].
 #include "neupan/neupan_planner.hpp"
+#include "neupan/stage_timing.hpp"
+#ifdef NEUPAN_STAGE_TIMING
+#include "frame_trace.hpp"
+#endif
 #include "neupan/mlp.hpp"
 
 #include <algorithm>
@@ -72,13 +76,38 @@ int main(int argc, char** argv) {
         planner.setCommandInterval(interval);
         planner.setMeasuredMotion(motion);
         std::cout<<"ACK\n"<<std::flush;
+      } else if (command == "SCAN_AGE") {
+        double age;
+        if (!(std::cin>>age) || !std::isfinite(age) || age<0.) throw std::runtime_error("bad scan age");
+        planner.setScanAge(age);
+        std::cout<<"ACK\n"<<std::flush;
       } else if (command == "RESET_HISTORY") {
         planner.resetCommandHistory();
         std::cout<<"ACK\n"<<std::flush;
+      } else if (command == "PLAN") {
+        // Optional telemetry, kept out of the timed planning call.
+        const auto& plan=last_info.opt_s;
+        std::cout<<'[';
+        for (int i=0;last_info.solved && i<plan.cols();++i) {
+          if (i) std::cout<<',';
+          std::cout<<'['<<plan(0,i)<<','<<plan(1,i)<<','<<plan(2,i)<<']';
+        }
+        std::cout<<"]\n"<<std::flush;
       } else if (command == "STATUS") {
         const auto& info=last_info;
         std::cout<<"{\"reason\":"<<std::quoted(info.local_avoidance_reason)
                  <<",\"dynamic_tracks\":"<<info.dynamic_tracks
+                 <<",\"observing\":"<<info.observing
+                 <<",\"oncoming\":"<<info.oncoming
+                 <<",\"observation_gap\":"<<info.observation_gap
+                 <<",\"approach_cap\":"<<info.approach_cap
+                 <<",\"nrmp_primary\":"<<planner.config().dynamic_avoidance.nrmp_primary
+                 <<",\"solved_zero_seconds\":"<<info.solved_zero_seconds
+                 <<",\"seed_heading\":"<<info.seed_heading
+                 <<",\"prediction_steps\":"<<info.opt_u.cols()
+                 <<",\"terminal_v\":"<<(info.opt_u.cols() ? info.opt_u(0,info.opt_u.cols()-1) : 0.)
+                 <<",\"planned_min_v\":"<<(info.opt_u.cols() ? info.opt_u.row(0).minCoeff() : 0.)
+                 <<",\"bypassing\":"<<info.bypassing
                  <<",\"dynamic_route_points\":"<<info.dynamic_route_points
                  <<",\"strategy\":"<<std::quoted(info.local_avoidance_strategy)
                  <<",\"search_attempts\":"<<info.local_search_attempts
@@ -91,6 +120,19 @@ int main(int argc, char** argv) {
           std::cout<<'['<<point.x()<<','<<point.y()<<']';
         }
         std::cout<<"]}\n"<<std::flush;
+#ifdef NEUPAN_STAGE_TIMING
+      } else if (command == "TIMING") {
+        // Off the measured path. Values are in ms, one row per PAN iteration.
+        std::cout << '[';
+        bool first = true;
+        for (const auto& s : neupan::timing::iterations) {
+          if (!first) std::cout << ',';
+          first = false;
+          std::cout << '[' << s.flow << ',' << s.dune << ',' << s.coefficients
+                    << ',' << s.optimization << ',' << s.osqp << ',' << s.status << ']';
+        }
+        std::cout << "]\n" << std::flush;
+#endif
       } else if (command == "STEP") {
         neupan::Vec3 state;
         int n;
@@ -101,11 +143,18 @@ int main(int argc, char** argv) {
           if (!(std::cin >> points(0, i) >> points(1, i)))
             throw std::runtime_error("bad obstacle point");
         neupan::NeuPANPlanner::Info info;
+#ifdef NEUPAN_STAGE_TIMING
+        neupan::timing::iterations.clear();
+        ++neupan::timing::frame;
+#endif
         const auto begin = std::chrono::steady_clock::now();
         auto action = planner.forward(state, points, info);
         last_info=info;
         const double ms = std::chrono::duration<double, std::milli>(
             std::chrono::steady_clock::now() - begin).count();
+#ifdef NEUPAN_STAGE_TIMING
+        neupan::timing::traceFrame(planner, info);
+#endif
         // Match the ROS1 wrapper's default solver_fail_grace=0.
         if (info.stop || info.arrive || (!info.solved && !info.braking)) action.setZero();
         std::cout << action(0) << ' ' << action(1) << ' ' << info.solved << ' '

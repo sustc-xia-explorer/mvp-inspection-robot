@@ -1,6 +1,9 @@
-# Preserve byte-exact CSV evidence and numerical fixtures across checkouts.
-neupan_cpp_ros1/test/results/** -text
+# Keep input fixtures and public demo media byte-for-byte identical.
 neupan_cpp_ros1/test/data/** -text
+*.bin binary
+*.nptf binary
+*.npz binary
+*.pth binary
+*.mp4 binary
+*.gif binary
 *.csv -text whitespace=cr-at-eol
-# Unified diff evidence retains mandatory context prefixes and source spacing.
-neupan_cpp_ros1/test/results/**/algorithm_diffs/*.patch -whitespace

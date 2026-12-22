@@ -1,7 +1,0 @@
-{
-  "compiler": "c++ (Ubuntu 11.4.0-1ubuntu1~22.04.3) 11.4.0",
-  "eigen": "3.4.0",
-  "osqp_eigen": "0.11.2",
-  "osqp_cmake_reported_version": "0.0.0",
-  "osqp_runtime_version": "1.0.0"
-}

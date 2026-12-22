@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuPAN V11 F04 · 仿真验证</title>
+<style>
+*{box-sizing:border-box} :root{--ink:#172e49;--line:#d7e2eb;--dim:#526982;--blue:#115fcd;--teal:#017964;--orange:#a55200;--red:#b62d47}
+body{margin:0;background:#f2f6fa;color:var(--ink);font:14px/1.55 "Inter","Noto Sans CJK SC","Microsoft Yahei",system-ui,sans-serif;font-variant-numeric:tabular-nums}
+header{background:#112640;color:white}
+.wrap,main{width:min(1400px,95vw);margin:auto}
+.wrap,.title,.controls,.host,.chips,nav{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.wrap,.title{justify-content:space-between}
+.wrap{padding:16px 0}
+h1,h2,p{margin:0}h1{font-size:21px;letter-spacing:.01em;line-height:1.4}
+h2{font-size:16px;font-weight:650}
+.badge{font:700 14px monospace;padding:4px 9px;letter-spacing:.08em;background:#bcefe6;color:#0d4350;border-radius:5px}
+nav a{color:#d8e6ff;padding:4px 8px}nav a:hover{color:white}
+a,button,select{cursor:pointer}a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline;text-underline-offset:3px}
+button,select,input{background:#fff;color:var(--ink);font:inherit;border:1px solid #c1d0df;border-radius:7px;padding:6px 10px;max-width:100%;min-width:0}
+button:hover,select:hover{border-color:var(--blue)}button[aria-pressed="true"]{color:#fff;background:var(--blue);border-color:var(--blue)}
+:focus-visible{outline:3px solid #45bdee;outline-offset:2px}
+main{padding:18px 0 30px;display:grid;gap:14px;grid-template-columns:minmax(0,1fr)}
+small,.sub,label,footer{color:var(--dim);font-size:13px}
+label{display:grid;gap:4px}label>*{font-size:14px}
+.panel,.metric{border:1px solid var(--line);border-radius:12px;background:white;min-width:0}
+.panel{padding:16px 18px}.metrics{display:grid;gap:12px;grid-template-columns:repeat(4,minmax(0,1fr))}
+.metric{padding:15px 18px;display:grid;gap:4px;align-content:start}.number{font:700 30px/1.25 system-ui;color:var(--teal)}
+.insights{display:grid;grid-template-columns:1.2fr 1fr;gap:14px}
+.row{display:grid;grid-template-columns:94px 1fr 102px;gap:9px;align-items:center;padding:6px 0}
+.row b{text-align:right}.track{height:8px;border-radius:5px;background:#e4edf6;position:relative}.bar{height:8px;border-radius:5px;background:var(--blue)}.old{position:absolute;width:3px;background:#772c55;top:-3px;height:14px;border-radius:3px}
+.key{display:inline-block;width:3px;height:11px;background:#772c55;margin:0 4px 0 10px;vertical-align:middle}
+.chips{gap:8px;padding-top:12px}.chips a{font-size:13px;font-weight:560;background:#eef5ff;padding:5px 10px;border-radius:5px}
+.caution{color:var(--orange)}.danger{color:var(--red)}.good{color:var(--teal)}
+.info{padding:10px 14px;border-radius:8px;background:#fff5e6;color:#874309;font-size:13px}
+.controls{margin:11px 0 12px;align-items:end}.controls select{max-width:275px}
+.scroller{overflow:auto;max-height:530px;scrollbar-color:#abbed3 #edf3f7;margin-top:11px;border:1px solid var(--line);border-radius:8px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:13px;white-space:nowrap}
+th,td{text-align:right;padding:8px;border-bottom:1px solid #e3ebf4}
+th{position:sticky;top:0;background:#edf3f8;z-index:2;font-weight:550;color:var(--dim)}
+tr:last-child td{border:0}tbody tr:hover,tbody tr:hover td:first-child{background:#eff9f8}
+th:first-child,td:first-child{position:sticky;left:0;text-align:left;border-right:1px solid var(--line)}
+td:first-child{background:#fff;font:13px ui-monospace,monospace}th:first-child{z-index:4}
+footer{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap}.muted{color:var(--dim)}
+@media(max-width:1000px){.metrics{grid-template-columns:1fr 1fr}.insights{grid-template-columns:1fr}.controls label{flex:1 1 185px}.controls select{width:100%;max-width:none}}
+@media(max-width:640px){.wrap,main{width:94vw}h1{font-size:17px}h2{font-size:15px}.wrap,main{padding-top:12px}nav{gap:4px}nav a{font-size:12px;padding:3px}.panel,.metric{padding:11px}main,.metrics,.insights{gap:9px}.number{font-size:24px}.host{gap:5px}button{padding:6px 8px;font-size:13px}.row{grid-template-columns:80px 1fr 90px;gap:6px;font-size:13px}.sub,small,.info{font-size:12px}.controls label{flex:1 1 120px}.controls{gap:7px}.controls input,.controls select{font-size:13px;padding:6px}.scroller{max-height:425px}td:first-child,th:first-child{max-width:145px;white-space:normal;overflow-wrap:anywhere}.chips a{padding:5px 7px}}
+</style>
+<div id="stage">
+<header><div class="wrap"><div class="title"><span class="badge">NEUPAN</span><h1>V11 F04 室内导航验证</h1></div><nav id="pages" aria-label="轨迹回放"></nav></div></header>
+<main>
+<div id="story" style="display:grid;gap:12px;grid-template-columns:minmax(0,1fr)">
+<section id="hero" class="title"><div><h2 id="name">离线闭环</h2><small>FW-mini　·　15 步 × 0.15 s　·　控制周期 100 ms　·　参考速度 0.74 m/s</small></div><div class="host" id="host" role="group" aria-label="选择实验"></div></section>
+<section class="metrics" id="summary"></section>
+<div id="note" class="info"></div>
+<section class="panel" id="delayPanel"><div class="title">
+<h2>有限执行器 · 高速相遇</h2><button id="still">查看清空时仍停车的记录 ↓</button></div>
+<p id="lagSummary"></p><p class="sub">激光延迟 200 ms，指令排队 100 ms。清空时已达到 0.05 m/s 且航向误差不超过 10°，恢复时间记为 0 秒。</p></section>
+<div class="insights">
+<section class="panel">
+<div class="title"><h2>同输入对照</h2><small>当前记录 <i class="key"></i> 原 F04 本机</small></div>
+<div id="compare"></div>
+<div class="sub" id="caption"></div>
+</section>
+<section class="panel">
+<div class="title"><h2>高速相遇 · 单帧耗时</h2><small>平均 / P99　ms</small></div>
+<div id="timing"></div>
+<div class="sub" id="loop"></div>
+</section>
+</div>
+<section class="panel">
+<div class="title"><h2>关键片段</h2><small>点击查看实际轨迹，原 F04 叠加线仅显示车身中心</small></div>
+<div class="chips" id="samples"></div></section>
+</div>
+<section class="panel">
+<div class="title"><h2>逐场数据与回放</h2><small id="count"></small></div>
+<div class="controls">
+<label>测试集<select id="suite"></select></label>
+<label>筛选<input type="search" id="find" placeholder="如 crossing、800"></label>
+<label>状态<select id="condition">
+<option value="all">全部</option><option value="stop">有停车</option><option value="wait">有等待</option>
+<option value="still">清空时仍停车</option><option value="late">恢复超过 2 s 或未恢复</option>
+<option value="fail">严格未过</option><option value="collision">发生碰撞</option>
+<option value="rawzero">已解近零 ≥5 s · 含转向</option>
+<option value="stall">非计划低速 ≥5 s</option><option value="qp">求解异常</option>
+<option value="oldfail">旧版严格未过</option><option value="swings">快速换向提示</option></select></label>
+<label>排序<select id="sort">
+<option value="name">默认顺序</option><option value="gap">净距从小到大</option><option value="time">用时从长到短</option>
+<option value="dev">偏差从大到小</option><option value="wait">等待从长到短</option>
+<option value="jerk">jerk 从高到低</option><option value="p99">P99 从高到低</option>
+</select></label><button id="reset">重置</button></div>
+<div id="selection" class="sub" aria-live="polite"></div>
+<div class="scroller" id="scroll">
+<table aria-label="逐场仿真数据">
+<thead><tr><th>场景 · 点击回放</th><th>严格判定</th><th>净距 cm</th><th>停车次</th><th>等待 s</th><th>恢复 s</th><th>用时 s</th><th>峰速 m/s</th><th>偏差 cm</th><th>jerk RMS</th><th>P99 ms</th><th>原 F04</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<p class="sub" id="legend" style="margin-top:10px"></p>
+</section>
+<footer><span>2026-12-21 试验批次　·　只用仿真传感器与底盘　·　各时序和执行器试验共用场景</span><a id="csv">逐场数据 CSV ↗</a></footer>
+</main></div>
+<script>
+'use strict';
+const db=__EVIDENCE__;
+const $=id=>document.getElementById(id),fmt=(n,p=2)=>n==null?'—':n.toFixed(p);
+const labels={ipc:'工控机',local:'本机',baseline:'原 F04 · 本机'};
+const list=Object.keys(db.values), values=db.values;
+for(const host of list){
+ const set=values[host];
+ set.rows=set.trials.map(v=>Object.fromEntries(db.fields.map((k,i)=>[k,v[i]])));
+ set.map=new Map(set.rows.map(r=>[r.suite+'/'+r.name,r]));
+ const button=document.createElement('button');
+ button.textContent=labels[host];button.onclick=()=>pick(host);button.id=host;
+ $('host').appendChild(button);
+}
+let current=list[0],active;
+const prior=values.baseline;
+const link=(host,s,n,t=0,pair=false)=>{
+ const hash=new URLSearchParams({d:db.devices[host],s:s,n:n});
+ if(t>0)hash.set('t',t);if(pair&&host!=='baseline'&&prior.map.has(s+'/'+n))hash.set('compare',1);
+ return db.page[s]+'.html#'+hash;
+};
+function metric(name,num,detail,cls=''){
+ return '<div class="metric"><span class="sub">'+name+'</span><b class="number '+cls+'">'+num+'</b><small>'+detail+'</small></div>';
+}
+function bar(name,n,max,text,old,clr){
+ const pos=x=>Math.min(100,Math.max(0,100*x/max)).toFixed(3)+'%';
+ return '<div class="row"><span>'+name+'</span><div class="track"><div class="bar" style="width:'+pos(n)+';background:'+clr+'"></div>'+
+  (old==null?'':'<div class="old" style="left:'+pos(old)+'"></div>')+'</div><b>'+text+'</b></div>';
+}
+function overview(){
+ const a=active.s.static,m=active.s.matched,oa=prior.s.static,om=prior.s.matched;
+ const isOld=current==='baseline';
+ const lag=active.s.lag;
+ $('delayPanel').hidden=!lag;
+ if(lag){
+  $('lagSummary').textContent='严格通过 '+lag.strict+' / '+lag.count+'　·　最小净距 '+fmt(lag.min_gap_m*100,2)+' cm　·　'+
+   lag.events+' 次清空，未恢复 '+lag.not_recovered+' 次，最长 '+fmt(lag.max_recovery_s,1)+' s　·　清空时仍停着且已恢复 '+
+   lag.stopped_at_clear+' 次，最长 '+fmt(lag.still_max_s,1)+' s';
+ }
+ $('name').textContent=labels[current]+(isOld?'　历史基线复跑':'　V11 F04 室内仿真　·　离线闭环');
+ $('summary').innerHTML=metric('静态导航到达',a.arrived+' / '+a.nav,'另有 '+a.hold+' 次保护停车测试，严格 '+a.strict+'/'+a.count,a.arrived===a.nav?'':'danger')
+   +metric('高速相遇 · 严格通过',m.strict+' / '+m.count,m.moving+' 组有真值运动，碰撞 '+m.collision+' 次',m.strict===m.count?'':'danger')
+   +metric('高速相遇 · 最小净距',fmt(m.min_gap_m*100,2)+' cm',m.high_risk+' 次低于 3 cm',m.min_gap_m<=0?'danger':m.min_gap_m<.1?'caution':'')
+   +metric('清空后恢复 · P90',fmt(m.p90_recovery_s,2)+' s',m.events+' 次清空，未恢复 '+m.not_recovered+' 次，已恢复最长 '+fmt(m.max_recovery_s,1)+' s',m.not_recovered?'danger':'');
+ $('note').textContent='静态轨迹质量仍有未通过项。'+a.over22+' 条导航的平面 jerk RMS 超过 0.22 m/s³，'+a.over10+' 条最大有效偏差超过 10 cm。'+
+   '高速相遇中有 '+m.stopped_events+' 次占道期间曾停下且随后恢复，其中清空时仍停着的有 '+m.stopped_at_clear+' 次。';
+ $('compare').innerHTML=bar('静态到达',a.arrived,30,a.arrived+' / 30',oa.arrived,'#007c69')
+   +bar('相遇通过',m.strict,147,m.strict+' / 147',om.strict,'#007c69')
+   +bar('最大偏差',a.max_effective_m,.7,fmt(100*a.max_effective_m,2)+' cm',oa.max_effective_m,'#1564d0')
+   +bar('平均 jerk',a.mean_jerk,1.1,fmt(a.mean_jerk,3)+' m/s³',oa.mean_jerk,'#1564d0');
+ $('caption').textContent='后两项取 30 条静态导航，越低越好。原 F04 分别为 '+fmt(oa.max_effective_m*100,2)+' cm 和 '+fmt(oa.mean_jerk,3)+' m/s³。';
+ $('timing').innerHTML=[['整帧','frame','#1263d8'],['DUNE','dune','#007c69'],['NRMP','nrmp','#cd6810'],['其中 OSQP','osqp','#7845bd']].map(([k,key,color])=>
+    bar(k,m[key+'_p99_ms'],Math.ceil(m.frame_p99_ms/5)*5,fmt(m[key+'_mean_ms'])+' / '+fmt(m[key+'_p99_ms']),null,color)).join('');
+ const clock=active.paced,n=clock.reduce((x,c)=>x+c.intervals,0);
+ const rate=n/clock.reduce((x,c)=>x+c.intervals/c.observed_hz,0);
+ $('loop').textContent='柱长表示 P99，OSQP 已计入 NRMP。' + (n?'另按实钟调度 '+n+' 个间隔，均频 '+fmt(rate,3)+' Hz，超期 '+clock.reduce((x,c)=>x+c.missed_deadlines,0)+' 次。':'原版未另测定时调度。');
+ $('pages').replaceChildren();
+ for(const [file,text] of Object.entries(db.additional||{})){
+  const a=document.createElement('a');a.href=file;a.textContent=text+' ↗';$('pages').append(a);
+ }
+ for(const [page,text] of Object.entries(db.bundles)){
+  const trial=active.rows.find(r=>db.page[r.suite]===page);
+  if(!trial)continue;
+  const a=document.createElement('a');a.href=link(current,trial.suite,trial.name);a.textContent=text+' ↗';$('pages').append(a);
+ }
+ $('samples').replaceChildren();
+ for(const [label,s,n,t] of [
+    ['绕杆转向','static','bar_auto_180',3.1],['随机障碍','static','random_14891',13.1],
+    ['走廊去程','static','corridor_forward',4],['走廊回程','static','corridor_return',24.2],
+    ['带墙直角','static','hard_90_walled',6],['快速折返','matched','B_reversal_v800_s19',4.9],
+    ['对向侧让','matched','V5_pass_gap1500_s07',5.4],['0.8 m 横穿','matched','C_mixed_cross_gap800_v040_s07',4.4],
+    ['停车后起步','lag','B_occlusion_v200_s07',5.5],['行进中回正','lag','V5_stop_gap1500_s07',12.8],
+    ['停留后绕行','lag-speed','block_7',7.2],
+    ['近距横穿 · 1.55 m','lag-speed','near_7',8.5],['中距横穿 · 3.2 m','lag-speed','middle_7',6.3],
+    ['远距横穿 · 5 m','lag-speed','far_7',3.9],['远距对向 · 5 m','lag-speed','faropp_7',3.9],
+    ['遮挡后出现','dense-lag','p1500_occlusion_42',3.5]]){
+  if(!active.map.has(s+'/'+n))continue;
+  const a=document.createElement('a');a.textContent=label+' ↗';a.href=link(current,s,n,t,true);a.title=n;$('samples').append(a);
+ }
+ $('csv').href=current+'_cases.csv';
+}
+function pick(host){
+ const s=$('suite').value||'matched';
+ current=host;active=values[host];
+ for(const h of list)$(h).setAttribute('aria-pressed',h===host?'true':'false');
+ $('suite').replaceChildren();
+ for(const k of Object.keys(active.s)){
+  $('suite').add(new Option(db.groups[k]+' · '+active.s[k].count,k));
+ }
+ $('suite').value=active.s[s]?s:'matched';
+ overview();display();
+}
+function verdict(r){
+ if(!r)return '—';
+ return r.collision?'碰撞':r.hold?(r.strict?'保护正常':'保护异常'):!r.functional?'未到达':r.strict?'通过':
+ r.strict_failures==='jerk'?'jerk 超限':'严格未过';
+}
+function display(){
+ const suite=$('suite').value,q=$('find').value.toLowerCase().trim().split(/\s+/);
+ const mode=$('condition').value,sort=$('sort').value,st=suite==='static';
+ const source=active.rows.filter(r=>r.suite===suite);
+ const old=r=>prior.map.get(r.suite+'/'+r.name);
+ const keys={gap:r=>r.min_gap_m,time:r=>-r.duration_s,dev:r=>-(st?r.effective_error_m:r.max_offset_m),wait:r=>-r.wait_s,jerk:r=>-r.jerk_rms,p99:r=>-r.frame_p99_ms};
+ const has=r=>({all:true,stop:r.stop_count>0,wait:r.wait_s>0,still:r.still_time!=null,late:r.late_time!=null,
+    fail:!r.strict,collision:r.collision,rawzero:r.solved_zero_unfiltered_s>=5,stall:r.stall_5s,
+    qp:r.qp_failed_frames+r.pan_unsolved>0,oldfail:old(r)&&!old(r).strict,swings:r.yaw_repeated_switches>0})[mode];
+ const matches=source.filter(r=>has(r)&&q.every(a=>r.name.toLowerCase().includes(a)));
+ if(keys[sort])matches.sort((a,b)=>keys[sort](a)-keys[sort](b));
+ $('count').textContent=matches.length+' / '+source.length+' 组';
+ $('selection').textContent=matches.length?'严格通过 '+matches.filter(r=>r.strict).length+' 组　·　碰撞 '+matches.filter(r=>r.collision).length+' 次　·　最小净距 '+fmt(100*Math.min(...matches.map(r=>r.min_gap_m)))+' cm　·　连续非计划低速 ≥5 s 共 '+matches.filter(r=>r.stall_5s).length+' 组':'当前筛选没有记录。';
+ const body=$('rows');body.replaceChildren();
+ for(const r of matches){
+   const row=body.insertRow(),b=old(r);
+   function col(v,style){const td=row.insertCell();td.textContent=v;if(style)td.className=style;return td}
+   function goto(h,x,label,compare){
+     const start=mode==='still'?x.still_time:mode==='late'?x.late_time:null;
+     const a=document.createElement('a');a.textContent=label;a.href=link(h,x.suite,x.name,Math.max(0,start-.5),compare);col('').append(a);
+   }
+   goto(current,r,r.name,false);
+   col(verdict(r),r.strict?'good':r.functional?'caution':'danger').title=r.strict_failures;
+   col(fmt(r.min_gap_m*100,2),r.min_gap_m<.03?'danger':'');
+   col(r.stop_count);col(fmt(r.wait_s,1));
+   const events=r.derived_recovery_s??r.recovery_s;
+   col(events.length?(r.derived_recovery_s?'回算 ':'')+events.map(z=>z==null?'未恢复':fmt(z,1)).join(' / '):'—');
+   col(fmt(r.duration_s,1));col(fmt(r.peak_v,3));
+   col(fmt(100*(st?r.effective_error_m:r.max_offset_m),2),st&&r.effective_error_m>.1?'caution':'');
+   col(fmt(r.jerk_rms,3),st&&r.jerk_rms>.22?'caution':'');col(fmt(r.frame_p99_ms));
+   if(b&&current!=='baseline')goto(current,r,verdict(b)+' · 叠加',true);
+   else col('—','muted');
+ }
+ $('scroll').scrollTop=0;
+ $('legend').textContent=(st?'静态采用原有效跟踪偏差与平面 jerk。停车次数包含转向与轮组对齐，原地转向不属于无理由卡死。':
+ '动态采用相对原路线的最大横向偏移与纵向 jerk。恢复以真值清空至速度和航向同时达标计，破折号表示无事件或未记录。标注回算的记录使用保存的行人轨迹和车辆位姿，另表统计。')+
+ ' 已解近零筛选保留所有非等待且求解正常、线速度绝对值连续 5 s 低于 0.01 m/s 的记录。用时含等待，未到达时列出结束时间。jerk 为均方根，单位 m/s³。';
+}
+for(const key of ['suite','sort','condition'])$(key).onchange=display;
+$('still').onclick=()=>{
+ $('suite').value='lag';$('find').value='';$('condition').value='still';$('sort').value='name';display();
+ $('suite').closest('section').scrollIntoView({block:'start'});
+};
+$('find').oninput=display;
+$('reset').onclick=()=>{$('find').value='';$('condition').value='all';$('sort').value='name';display()};
+pick(current);
+</script>
+</html>

@@ -1,0 +1,93 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>NeuPAN | CPU 性能与轨迹对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f2f5f8;color:#142b42;font:15px/1.6 "Noto Sans CJK SC","Microsoft YaHei",sans-serif}main{max-width:1250px;margin:auto;padding:30px 24px}header,.row,.card{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1,h2,h3,p{margin:0}h1{font-size:30px}h2{font-size:19px}small,p,.note{color:#52687a;font-size:13px}small{letter-spacing:1.5px;font-weight:bold}section,.card{border-radius:12px;background:white;padding:19px;margin:18px 0;border:1px solid #dde6ec}select,button{padding:8px 12px;background:white;color:#173750;border-radius:6px;border:1px solid #bdd0dc;font:inherit;cursor:pointer}button{background:#123655;color:white}#cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}.card{display:block;margin-bottom:0}.card b{display:block;font-size:29px;color:#006c63;font-variant-numeric:tabular-nums}table{border-collapse:collapse;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:7px 10px;border-bottom:1px solid #e2e9ef;font-size:14px}th{color:#576d81;font-size:13px}td:first-child,th:first-child{text-align:left}tr:last-child{font-weight:bold}#plots{display:grid;grid-template-columns:1.4fr 1fr;gap:12px;margin-top:12px}canvas{width:100%;display:block;background:#f7fafc;border-radius:8px}input{flex:1;accent-color:#007a73}.scroll{overflow:auto;margin:12px 0}.line{display:flex;align-items:center;gap:12px;margin:10px 0}.bar{height:15px;display:flex;border-radius:4px;overflow:hidden}.bar span{display:block}#bars label{width:160px}#bars .rail{flex:1}.py,.bad{color:#b44e19}.f04{color:#00786e}.leg span{padding-right:16px}a{color:#066daa;text-decoration:none}footer{padding-bottom:30px}strong{font-size:14px}#details{font-size:13px;margin:10px 0}@media(max-width:820px){#plots{grid-template-columns:1fr}#cards{grid-template-columns:1fr 1fr}main{padding:14px}h1{font-size:24px}.card{padding:13px}#bars label{width:108px;font-size:12px}.card b{font-size:23px}}
+</style>
+<main><header><div><small>FW-MINI　 /　 NEUPAN　 ·　 2026.12.21</small><h1>规划耗时与轨迹精度</h1><p id="cpu"></p></div>
+<div class="row"><a href="static32.html" style="color:#126da7">静态 32 组回放与诊断 →</a><select id="device"><option value="ipc">工控机</option><option value="local">本机</option></select></div></header>
+<div id="cards"></div>
+<section><div class="row"><h2>01　同帧计算开销</h2><select id="subset"><option value="timing">全部计时帧</option><option value="active">四种实现均求解的帧</option></select></div>
+<div id="bars"></div><div class="leg note"><span style="color:#725f9d">■ 点流</span><span style="color:#126da7">■ DUNE</span><span style="color:#008074">■ NRMP</span><span>■ 其余</span>　每帧累计所有迭代，单位 ms</div>
+<div class="scroll"><table id="times"></table></div>
+<p id="parity"></p><p>每段前 5 帧预热，正式计时 60 帧。相同位姿、激光点和路线，均使用 15 × 0.15 s 预测。计时只覆盖规划函数。NRMP 含约束构造和优化求解，求解器调用是其子项。</p></section>
+<section><div class="row"><h2>02　独立闭环回放</h2><div><select id="plant"><option value="loop">四轮转向底盘</option><option value="ideal">理想底盘</option></select> <select id="scene"></select> <select id="seed"><option>7</option><option>19</option><option>42</option></select></div></div>
+<div class="row" style="margin:12px 0"><strong class="py">━ 原版 Python</strong><strong class="f04">━ C++ F04</strong><label><input type="checkbox" id="whole" checked> 显示全程轨迹</label><p>灰虚线为参考线，灰色为固定物，紫色为移动障碍。浅色显示全程，深色显示已行驶段。</p></div>
+<noscript>回放需要在允许 JavaScript 的浏览器中打开。</noscript><div id="plots"><canvas id="map" width="1120" height="680"></canvas><canvas id="speed" width="800" height="490"></canvas></div>
+<div class="row"><button id="play">播放</button><input id="clock" type="range" min="0" value="0" step="any"><b id="tc"></b><select id="rate"><option value=".5">0.5×</option><option selected value="1">1×</option><option value="2">2×</option><option value="4">4×</option></select></div>
+<div class="scroll"><table id="caseTable"></table></div><p id="details"></p><p>闭环使用相同的真值地图和演员时间表，传感器随各自位姿重新采样。到达要求规划器报到达，停车后距目标 ≤10 cm 且无碰撞。动态避让的离线距离包含主动让行，不等同于静态跟踪误差。</p>
+</section>
+<section><h2>03　闭环结果与历史静态回归</h2>
+<p><a href="static32.html">查看历史 32 组轨迹和逐项未通过原因 →</a></p><div class="scroll"><table id="outcomes"></table></div><p id="regression"></p><p id="caveat"></p></section>
+<footer><a href="breakdown.csv">分段统计 CSV</a>　<a href="matched_frames.csv">逐帧对照</a>　<a href="closed_loop.csv">闭环明细</a>　<a href="static32.csv">静态 32 组</a>　<a href="report.pdf">汇报 PDF</a></footer>
+</main>
+<script>
+const S=__STATS__,D=__DATA__, $=id=>document.getElementById(id),F=(x,n=2)=>Number(x).toFixed(n);
+const titles={straight:'直行走廊',slalom:'S 弯绕柱',bend:'带墙直角弯',door:'门洞穿行',crossing:'行人横穿',oncoming:'对向侧让',block:'占道后离开',reversal:'折返横穿'},labels={py:'原版 Python',cpp:'C++ 同模型',fast:'C++ 同模型 + FTZ',f04:'C++ F04'},colors={py:'#c65a1b',f04:'#008076'},st={arrived:'停稳到达',outside:'停车超出容差',timeout:'超时',stopped:'停滞',collision:'碰撞'};
+for(let [id,label] of Object.entries(titles))$('scene').add(new Option(label,id));
+$('scene').value='bend';let item,models,playing=false,end=0,last=0,raf=0;
+function table(id,h,rows){$(id).innerHTML='<thead><tr>'+h.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody>'}
+function refresh(){
+let a=S[$('device').value],g=a[$('subset').value],r=g.py.frame_ms,q=g.f04.frame_ms;
+$('cpu').textContent=a.cpu+' · 单线程 CPU · 同一份 FW-mini DUNE 权重';
+$('cards').innerHTML=[['F04 整帧加速',F(r.mean/q.mean,1)+'×','原版为 '+F(r.mean)+' ms'],['F04 平均帧耗时',F(q.mean)+' ms','P99　'+F(q.p99)+' ms'],['F04 超过 100 ms',q.over100+' / '+q.n,'原版超时 '+r.over100+' 帧'],['同模型指令差',F(a.accuracy.v_abs.mean*1000,2),'全样本 · 线速度 MAE · mm/s']].map(x=>'<div class="card"><p>'+x[0]+'</p><b>'+x[1]+'</b><p>'+x[2]+'</p></div>').join('');
+let max=Math.max(...Object.values(g).map(x=>x.frame_ms.mean));
+$('bars').innerHTML=Object.entries(g).map(([m,x])=>'<div class="line"><label>'+labels[m]+'</label><div class="rail"><div class="bar">'+['flow_ms','dune_ms','nrmp_ms','other_ms'].map((k,i)=>'<span style="background:'+['#7863a2','#186ea9','#008075','#95a7b7'][i]+';width:'+100*x[k].mean/max+'%"></span>').join('')+'</div></div><b>'+F(x.frame_ms.mean)+'</b></div>').join('');
+table('times',['实现','迭代/帧','点流','DUNE','NRMP','其余','整帧均值','P95','P99','最大','>100 ms'],Object.entries(g).map(([m,x])=>[labels[m],...['iterations','flow_ms','dune_ms','nrmp_ms','other_ms','frame_ms'].map(k=>F(x[k].mean)),F(x.frame_ms.p95),F(x.frame_ms.p99),F(x.frame_ms.max),x.frame_ms.over100]));
+$('parity').textContent='同模型 C++ 对原版的角速度平均绝对差为 '+F(a.accuracy.w_abs.mean,5)+' rad/s。FTZ 行只增加极小浮点数归零处理。F04 还引入四轮转向约束和动态预测。';
+let rows=[];for(let k of ['ideal','loop'])for(let m of ['py','f04']){let x=a[k][m].all;rows.push([(k==='ideal'?'理想':'四轮转向')+' · '+labels[m],x.raw_arrivals,x.arrivals+'/'+x.n,x.collisions,F(x.min_gap*100,1),F(x.mean_v,3),F(a[k][m].static.rmse_cm),x.limited])}
+table('outcomes',['底盘与算法','报到达','停稳到达','碰撞','最小净距 cm','均速 m/s','静态 RMSE cm','限幅帧'],rows);
+let v=a.static.v7,f=a.static.f04;
+$('regression').textContent='独立历史 32 组 | V7 导航到达 '+v.arrived+'/30，原标准通过 '+v.strict+'/32。F04 导航到达 '+f.arrived+'/30，原标准通过 '+f.strict+'/32，碰撞 '+f.collision+' 次。';
+$('caveat').textContent='F04 未到达场景为 '+f.failed.join('、')+'。静态 RMSE 为 12 个静态闭环的逐场均方根偏差均值，失败轨迹只覆盖实际运行段。详细判据见报告。';
+}
+function change(){
+pause();let a=$('device').value,k=$('plant').value;
+item=D[a][$('scene').value+'_'+$('seed').value];models=['py','f04'].map(m=>({...item[k+m],m}));end=Math.max(...models.map(o=>o.s.seconds));$('clock').max=end;$('clock').value=0;
+table('caseTable',['版本','结果','用时 s','均速 m/s','最低净距 cm','轨迹 RMSE cm','终点残差 cm','限幅帧'],models.map(o=>[labels[o.m],st[o.s.status],F(o.s.seconds,1),F(o.s.mean_v,3),F(o.s.min_gap*100),F(o.s.rmse*100),F(o.s.goal*100),o.s.limited]));draw()
+}
+function draw(){
+let t=+$('clock').value;$('tc').textContent=F(t,1)+' / '+F(end,1)+' s';
+let c=$('map').getContext('2d'),sc=item.scene;c.clearRect(0,0,1120,680);
+let xy=[...sc.path,...models.flatMap(x=>x.t.map(a=>a.slice(1,3)))],xs=xy.map(p=>p[0]),ys=xy.map(p=>p[1]),l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),h=Math.max(...ys),z=Math.min(1100/(r-l+1.7),650/(h-b+2.9));
+let pt=(x,y)=>[560+z*(x-(l+r)/2),340-z*(y-(b+h)/2)];
+function line(ctx,a,color,w){if(a.length<2)return;ctx.strokeStyle=color;ctx.lineWidth=w;ctx.lineJoin='round';ctx.beginPath();ctx.moveTo(...a[0]);for(let i=1;i<a.length;i++)ctx.lineTo(...a[i]);ctx.stroke()}
+function circle(x,y,r,col){c.beginPath();c.arc(...pt(x,y),r*z,0,Math.PI*2);c.fillStyle=col;c.fill()}
+for(let i=-6;i<=6;i++){line(c,[pt(i,-8),pt(i,8)],'#dde5ec',1.5);line(c,[pt(-8,i),pt(8,i)],'#dde5ec',1.5)}
+for(let [a,b,x,y] of sc.walls)line(c,[pt(a,b),pt(x,y)],'#8195a6',9);
+for(let p of sc.fixed)circle(...p,'#53667d');
+let mv=sc.motion;if(mv.length){let i=mv.findIndex(v=>v[0]>t);i=i<0?mv.length-1:i;let a=mv[i-1],d=mv[i],f=Math.min(1,(t-a[0])/(d[0]-a[0]));line(c,mv.map(p=>pt(p[1],p[2])),'#d9c3ef',3);circle(a[1]+f*(d[1]-a[1]),a[2]+f*(d[2]-a[2]),.18,'#904dba')}
+c.setLineDash([10,8]);line(c,sc.path.map(p=>pt(...p)),'#516579',3);c.setLineDash([]);circle(...sc.path[sc.path.length-1],.085,'#274286');
+function trail(o,samples,opacity){
+  c.save();c.globalAlpha=opacity;
+  line(c,samples.map(q=>pt(q[1],q[2])),colors[o.m],o.m==='py'?10:5);
+  c.restore();
+}
+if($('whole').checked)for(const o of models)trail(o,o.t,.59);
+for(const o of models)trail(o,o.t.filter(q=>q[0]<=t),1);
+let g=$('speed').getContext('2d');g.clearRect(0,0,800,490);g.font='23px sans-serif';g.fillStyle='#46637b';g.fillText('底盘线速度　m/s',25,39);let sp=(t,v)=>[80+685*t/end,402-v*386];
+for(let y of [0,.2,.4,.6,.8]){line(g,[sp(0,y),sp(end,y)],'#c7d7e0',1.5);g.fillText(F(y,1),20,410-y*386)}
+for(let i=0;i<=4;i++)g.fillText(F(end*i/4,1),65+685*i/4,455);
+line(g,[sp(t,0),sp(t,.86)],'#344965',2);let detail=[];
+for(let a of models){let i=a.t.findIndex(p=>p[0]>t);if(i<0)i=a.t.length;let p=a.t[i-1],col=colors[a.m];
+c.save();c.translate(...pt(p[1],p[2]));c.rotate(-p[3]);c.strokeStyle=col;c.lineWidth=4;c.fillStyle=col+'65';c.fillRect(-.2475*z,-.18*z,.495*z,.36*z);c.strokeRect(-.2475*z,-.18*z,.495*z,.36*z);line(c,[[-.05*z,-.09*z],[.12*z,0],[-.05*z,.09*z]],col,5);c.restore();
+line(g,a.t.map(p=>sp(p[0],p[4])),col,a.m==='py'?7:4);detail.push('<span class="'+a.m+'">'+labels[a.m]+'　'+(t>=a.s.seconds?'已结束':F(p[4],2)+' m/s　DUNE '+F(p[8])+' · NRMP '+F(p[9])+' · 整帧 '+F(p[10])+' ms')+'</span>')}
+$('details').innerHTML=detail.join('　 /　 ')
+}
+$('device').onchange=()=>{refresh();change()};$('subset').onchange=refresh;for(let id of ['scene','seed','plant'])$(id).onchange=change;
+function pause(){
+  cancelAnimationFrame(raf);playing=false;$('play').textContent='播放';
+}
+$('play').onclick=()=>{
+  if(playing){pause();return}
+  if(+$('clock').value>=end)$('clock').value=0;
+  playing=true;$('play').textContent='暂停';last=performance.now();raf=requestAnimationFrame(step);
+};
+function step(now){
+  if(!playing)return;
+  const t=Math.min(end,+$('clock').value+Math.max(0,now-last)*.001*+$('rate').value);
+  last=now;$('clock').value=t;draw();
+  if(t>=end){pause();$('play').textContent='重播'}else raf=requestAnimationFrame(step)
+}
+$('clock').oninput=()=>{last=performance.now();draw()};
+$('whole').onchange=draw;
+refresh();change();
+</script></html>

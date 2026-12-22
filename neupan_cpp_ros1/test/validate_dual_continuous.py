@@ -19,6 +19,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'test'))
 from validate_dual_ackermann import make_cases, plot_case, run_case
+import fw_mini_sim_sensor as mid
 
 
 def quality(output, case, result):
@@ -82,6 +83,7 @@ def main():
     p.add_argument('--cases', default='ipc_goal_006,ipc_goal_007,hard_90_open,hard_90_double,open_side,open_rear')
     p.add_argument('--timeout', type=float, default=240.)
     p.add_argument('--no-plots', action='store_true')
+    p.add_argument('--stage-timing', action='store_true', help='Requires NEUPAN_STAGE_TIMING=ON')
     args = p.parse_args()
     args.output.mkdir(parents=True, exist_ok=False)
     binary = args.output/'neupan_ros1_sim_backend'
@@ -107,7 +109,7 @@ def main():
         map_file=(args.output/'maps/ipc_recorded_map.yaml').resolve()
         map_file.write_text(yaml.safe_dump(fixture['map'],sort_keys=False))
     for record in captured:
-        scenario={**scenario_template,'map_file':str(map_file),
+        scenario={**scenario_template,'sensor':mid.sensor_config(),'map_file':str(map_file),
                   'initial_pose':record['start'],'default_goal':record['goal']}
         sp=args.output/'maps'/(record['name']+'_scenario.yaml')
         sp.write_text(yaml.safe_dump(scenario,sort_keys=False))
@@ -124,13 +126,13 @@ def main():
             for p in (Path(__file__).resolve(),ROOT/'scripts/rviz_sim.py',ROOT/'scripts/dual_ackermann_global.py',
                       ROOT/'scripts/dual_ackermann_plant.py',ROOT/'test/validate_dual_ackermann.py')},
         fixture_sha256=hashlib.sha256((ROOT/'test/data/dual_rolling_recorded.json').read_bytes()).hexdigest(),
-        cases=args.cases), indent=2)+'\n')
+        cases=args.cases,stage_timing=args.stage_timing), indent=2)+'\n')
     results = []
     for case in cases:
         print('START', case['name'], flush=True)
         try:
             result, world = run_case(binary.resolve(), planner.resolve(), ROOT/'models/fw_mini.bin',
-                                     case, args.output, args.timeout)
+                                     case, args.output, args.timeout, args.stage_timing)
         except ValueError as exc:
             result = dict(case=case['name'], arrived=False, continuous_pass=False, error=str(exc))
             results.append(result)

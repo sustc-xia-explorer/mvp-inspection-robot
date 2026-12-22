@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Local forward-only 4WS regression. Real C++ DUNE/NRMP, front-FOV scan,
+"""Local forward-only 4WS regression. Real C++ DUNE/NRMP, inclined Mid-360S,
 50Hz finite-steering plant, exact rectangular collision checks. Never uses ROS/CAN.
 Static A* map grants center-spin clearance; a front scan alone does not.
 """
@@ -10,6 +10,7 @@ import yaml
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT/'scripts'))
 from rviz_sim import World
+import fw_mini_sim_sensor as mid
 from planar_kinematics import PlanarPlant
 from stress_omni_navigation import scenarios,room,rect
 
@@ -40,13 +41,16 @@ def make_cases(out):
         cfg['safety_margin']=.14
         cfg['dual_ackermann_global_planner']=dict(footprint='circle',safety_margin=.14,
             clearance_weight=6.,preferred_clearance=.28,corner_cut=.35,path_spacing=.04)
-        cfg['sensor'].update(angle_min=-math.pi/2,angle_max=math.pi/2,beams=181,range_min=.05,range_max=8.,offset=[.225,0.,0.])
+        cfg['sensor']=mid.sensor_config()
         sp.write_text(yaml.safe_dump(cfg,sort_keys=False))
     return cases
 
 
-def run_case(binary,planner,model,case,out,timeout):
+def run_case(binary,planner,model,case,out,timeout,stage_timing=False):
+    mid.check_pause()
     world=World(case['scenario'],planner);state=case['start'][:];goal=case['goal'][:]
+    sensor=mid.Sensor(world.planner)
+    mid.save_metadata(out,case["name"]+"_sensor.json")
     if case.get('via') and not case.get('path'):
         path=[];yaw=state[2];backends=[]
         for a,b in zip(case['via'],case['via'][1:]):
@@ -56,7 +60,15 @@ def run_case(binary,planner,model,case,out,timeout):
         world.route_backend='+'.join(sorted(set(backends)))
     else:
         path=case.get('path') or ([state[:2],goal] if case.get('expect_hold') else world.route(state,goal))
-    plant=PlanarPlant(world.robot);dt=float(world.planner['step_time']);rows=[]
+    plant=PlanarPlant(world.robot);rows=[]
+    # The predictive grid and the closed-loop command clock can differ.
+    measured='control_period' in world.planner
+    dt=float(world.planner.get('control_period',world.planner['step_time']))
+    if not 0 < dt <= world.planner['step_time']:
+        raise ValueError('invalid control_period')
+    dynamic=world.planner.get('dynamic_avoidance',{})
+    track_motion=dynamic.get('adaptive_yield') or dynamic.get('nrmp_primary')
+    first_arrival=None
     process=subprocess.Popen([str(binary),str(planner),str(model)],stdin=subprocess.PIPE,stdout=subprocess.PIPE,
         stderr=(out/(case['name']+'.log')).open('w'),text=True,bufsize=1)
     def query(line):
@@ -64,7 +76,7 @@ def run_case(binary,planner,model,case,out,timeout):
         if not reply:raise RuntimeError('C++ planner closed; see '+case['name']+'.log')
         return reply
     def send_path(path,replan=False):
-        cmd='REPATH '+' '.join(map(str,state))+' ' if replan else 'PATH '
+        cmd='REPATH '+' '.join(map(str,frame.pose))+' ' if replan else 'PATH '
         payload=[]
         for i,p in enumerate(path):
             j=min(i+1,len(path)-1);theta=math.atan2(path[j][1]-p[1],path[j][0]-p[0])
@@ -82,20 +94,28 @@ def run_case(binary,planner,model,case,out,timeout):
     retarget_anchor=None;retarget_pending=False;retarget_advance=0.;stop_bound=0.
     try:
         for tick in range(math.ceil(timeout/dt)):
+            frame=world.observe(sensor,state,plant.control,dt)
             if case.get('switch_at') is not None and tick==round(case['switch_at']/dt):
-                goal=case['next_goal'];path=world.route(state,goal);send_path(path,True)
+                goal=case['next_goal'];path=world.route(frame.pose,goal);send_path(path,True)
                 retarget_anchor=np.array(state[:2]);retarget_pending=True
                 v=abs(plant.control[0]);amax=world.robot['max_acce'][0]
                 jerk=world.robot['dual_ackermann'].get('command_linear_jerk',.4)
                 stop_bound=v*v/(2*amax)+v*amax/jerk+v*dt+.02
                 (out/(case['name']+'_replanned_path.json')).write_text(json.dumps(path)+'\n')
             # Known STATIC map only. A conservative full-yaw circle certifies
-            # the whole rotational sweep; front sensor does not see behind.
-            coverage=(case.get('allow_rotation',True) and world.point_clearance(*state[:2])-world.radius>=.10)
+            # the whole rotational sweep, including unobserved rear sectors.
+            coverage=(case.get('allow_rotation',True) and world.static_rotation_clearance(frame.pose))
             query('COVERAGE '+str(int(coverage)))
-            points=world.scan(state)[1]
-            answer=list(map(float,query('STEP '+' '.join(map(str,state))+' '+str(len(points))+' '+
+            if measured:
+                query('MEASURED '+' '.join(map(str,(*plant.control,dt))))
+            points=frame.points
+            query('SCAN_AGE '+str(frame.age))
+            answer=list(map(float,query('STEP '+' '.join(map(str,frame.pose))+' '+str(len(points))+' '+
                 ' '.join(str(x) for p in points for x in p)).split()))
+            # Diagnostic only. These historical fixtures contain no actors.
+            # Preserve the scoring rules and STEP/APPLIED protocol.
+            tracks=(json.loads(query('STATUS'))['dynamic_tracks']
+                    if track_motion else 0)
             command=answer[:2];phase=int(answer[10]);stop=bool(answer[3]);arrived=bool(answer[4]);solved=bool(answer[2])
             unsolved+=not solved and not answer[9] and not arrived
             before=np.array(state);lastangles=plant.dual.steering[:]
@@ -111,7 +131,8 @@ def run_case(binary,planner,model,case,out,timeout):
                 planned_align|=plant.dual.aligning
                 speed_bad+=actual[0]<-1e-8
             arrived=arrived and abs(actual[0])<.003 and abs(actual[1])<.008
-            try:query('APPLIED '+' '.join(map(str,actual)))
+            try:
+                if not measured:query('APPLIED '+' '.join(map(str,actual)))
             except RuntimeError as e:raise RuntimeError(str(e)+f'; tick={tick}, actual={actual}')
             velocity=(np.array(state[:2])-before[:2])/dt
             acceleration=(velocity-prevvel)/dt;jerk=np.linalg.norm(acceleration-prevacc)/dt
@@ -137,7 +158,7 @@ def run_case(binary,planner,model,case,out,timeout):
                 else:
                     retarget_advance=max(retarget_advance,float(np.linalg.norm(position-retarget_anchor)))
                     tracking_error=float(np.linalg.norm(position-np.array(path[0])-fraction*delta))
-            rows.append(dict(t=tick*dt,x=state[0],y=state[1],yaw=state[2],command_v=command[0],command_w=command[1],
+            rows.append(dict(dynamic_tracks=tracks,t=tick*dt,x=state[0],y=state[1],yaw=state[2],command_v=command[0],command_w=command[1],
                 v=actual[0],w=actual[1],phase=PHASES[phase],steering_alignment=int(planned_align),
                 clearance=gap,goal_distance=distance,solved=int(solved),solver_status=int(answer[13]),
                 jerk_boundary_recovery=int(answer[14]),stop=int(stop),arrived=int(arrived),
@@ -145,6 +166,17 @@ def run_case(binary,planner,model,case,out,timeout):
                 ax=acceleration[0],ay=acceleration[1],jerk=jerk,
                 path_error=raw_path_error,tracking_error=tracking_error,
                 **{'steer_'+str(i):a for i,a in enumerate(plant.dual.steering)}))
+            rows[-1].update(frame.diagnostics())
+            if stage_timing:
+                stages=json.loads(query('TIMING'))
+                rows[-1].update(iterations=len(stages),flow_ms=sum(s[0] for s in stages),
+                    dune_ms=sum(s[1] for s in stages),nrmp_ms=sum(s[2]+s[3] for s in stages),
+                    osqp_ms=sum(s[4] for s in stages),pan_stages=json.dumps(stages))
+            # At higher speeds the first target may be reached before a scheduled
+            # retarget. Keep the original switch time and score only the final goal.
+            if arrived and 'switch_at' in case and tick<round(case['switch_at']/dt):
+                if first_arrival is None:first_arrival=(tick+1)*dt
+                arrived=False
             prevvel=velocity;prevacc=acceleration
             if collision or arrived or (case.get('expect_hold') and tick*dt>=3.) or maxstall>6.:break
     finally:
@@ -176,6 +208,12 @@ def run_case(binary,planner,model,case,out,timeout):
         hard_corner_overshoot_m=max(0.,max(r['x'] for r in rows)) if case['name']=='hard_90_open' else None,
         heading_change=abs(state[2]-case['start'][2]),hold_expected=case.get('expect_hold',False),
         wall_seconds=time.monotonic()-sim_begin)
+    if 'switch_at' in case:
+        result['initial_goal_arrival_s']=first_arrival
+        result['retarget_executed']=retarget_anchor is not None
+    result['control_period_s']=dt
+    if track_motion:
+        result['false_motion_frames']=sum(r['dynamic_tracks']>0 for r in rows)
     result['global_backend']=getattr(world,'route_backend','circular_grid_astar')
     result['spin_maneuvers']=sum(r['phase']=='center_spin' and (i==0 or rows[i-1]['phase']!='center_spin') for i,r in enumerate(rows))
     result['yaw_total_variation']=sum(abs(rows[i]['yaw']-rows[i-1]['yaw']) for i in range(1,len(rows)))
@@ -236,7 +274,7 @@ def main():
         planner_sha256=hashlib.sha256(a.planner.read_bytes()).hexdigest(),model_sha256=hashlib.sha256(a.model.read_bytes()).hexdigest(),
         validation_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
         scenario_count=len(specs),selected_cases=a.cases,timeout_sim_seconds=a.timeout,
-        sensor_fov_degrees=180,vehicle_connected=False,
+        sensor_fov_degrees=360,vehicle_connected=False,
         started_local=time.strftime('%Y-%m-%d %H:%M:%S %z')),indent=2)+'\n')
     for case in specs:
         if a.cases!='all' and case['name'] not in a.cases.split(','):continue

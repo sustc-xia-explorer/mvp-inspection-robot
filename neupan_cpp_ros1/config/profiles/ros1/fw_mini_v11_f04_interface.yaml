@@ -1,0 +1,106 @@
+# Opt-in interface test. Keep V7 chassis limits. No real motion validation.
+profile: FW-4WS-V11-F04-INTERFACE-LOW-SPEED
+dual_ackermann_global_planner:
+  corner_cut: 0.6
+  path_spacing: 0.03
+receding: 15
+step_time: 0.15
+control_period: 0.1
+ref_speed: 0.15
+collision_threshold: 0.1
+robot:
+  kinematics: dual_ackermann
+  length: 0.495
+  width: 0.36
+  wheelbase: 0.0
+  max_speed:
+  - 0.18
+  - 0.4
+  max_acce:
+  - 0.2
+  - 0.6
+dual_ackermann:
+  axle_distance: 0.35
+  track_width: 0.25
+  wheel_radius: 0.07
+  steering_limit: 1.1344640138
+  rolling_steering_limit: 0.6108652382
+  steering_rate: 0.8
+  wheel_speed_limit: 0.3
+  heading_enter: 2.4
+  heading_exit: 0.1047197551
+  lookahead: 0.88
+  corner_angle: 1.7453292519943295
+  corner_stop_distance: 0.045
+  corner_handover_distance: 0.08
+  braking_acceleration: 0.1
+  reaction_time: 0.3
+  linear_jerk: 0.6
+  angular_jerk: 1.5
+  command_linear_jerk: 0.6
+  command_angular_jerk: 1.5
+  continuous_turns: true
+  curvature_reference: true
+  preview_speed: true
+ipath:
+  curve_style: line
+  loop: false
+  arrive_threshold: 0.1
+  close_threshold: 0.0
+  ind_range: 30
+  arrive_index_threshold: 8
+  arc_length_sampling: true
+pan:
+  iter_num: 2
+  dune_max_num: 100
+  nrmp_max_num: 10
+  iter_threshold: 0.1
+  seed_heading: 1.12
+  flow_time_band: 0.3
+  flush_denormals: true
+  compensate_scan_age: true
+adjust:
+  solver_eps: 0.0001
+  compact_qp: true
+  check_next_tick: true
+  q_s:
+  - 1.25
+  - 1.25
+  - 0.8
+  p_u: 0.55
+  eta: 1.4
+  d_max: 0.4
+  d_min: 0.26
+  ro_obs: 600.0
+  bk: 0.05
+  control_change_weight:
+  - 3.0
+  - 8.0
+local_avoidance:
+  enabled: true
+  preview_distance: 6.5
+  clearance_margin: 0.14
+  replan_margin: 0.08
+  maximum_offset: 1.6
+  sample_spacing: 0.05
+  fine_offset_step: 0.04
+  passage_width: 0.0
+  min_cruise_speed: 0.0
+dynamic_avoidance:
+  enabled: true
+  cluster_distance: 0.12
+  max_cluster_radius: 0.45
+  moving_speed: 0.12
+  max_speed: 1.0
+  velocity_alpha: 0.8
+  moving_hold: 1.5
+  replan_interval: 0.2
+  preview_distance: 8.0
+  maximum_offset: 1.6
+  history_horizon: 1.1
+  static_match_distance: 0.01
+  confirmation_frames: 2
+  stationary_confirm: 0.65
+  nrmp_primary: true
+  nrmp_static_recovery: false
+  velocity_window: 0.2

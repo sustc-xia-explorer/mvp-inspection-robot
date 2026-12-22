@@ -141,6 +141,10 @@ class NeuPANNode {
       forecast_pub_=nh_.advertise<visualization_msgs::MarkerArray>("/neupan/dynamic_prediction",1);
       motion_observer_=std::make_unique<neupan::DynamicPrediction>(config.dynamic_avoidance);
       pnh_.param("dynamic_approach_speed",adapt_speed_,false);
+      if (config.dynamic_avoidance.nrmp_primary && adapt_speed_) {
+        ROS_WARN("nrmp_primary disables dynamic_approach_speed");
+        adapt_speed_=false;
+      }
     }
     dune_markers_pub_ = nh_.advertise<visualization_msgs::MarkerArray>("/dune_point_markers", 1);
     nrmp_markers_pub_ = nh_.advertise<visualization_msgs::MarkerArray>("/nrmp_point_markers", 1);
@@ -256,9 +260,9 @@ class NeuPANNode {
     catch (const std::exception& ex) { ROS_WARN_THROTTLE(1., "%s", ex.what()); }
   }
 
-  void timerCallback(const ros::TimerEvent&) {
+  void timerCallback(const ros::TimerEvent& event) {
     try {
-      run();
+      run(event.current_expected);
     } catch (const std::exception& ex) {
       halt(ex.what());
     }
@@ -310,7 +314,8 @@ class NeuPANNode {
     ROS_WARN_THROTTLE(1.0, "%s", why);
   }
 
-  void run() {
+  void run(const ros::Time& scheduled) {
+    const auto started = ros::SteadyTime::now();
     const auto state = lookupPose(map_frame_, base_frame_);
     if (!state) {
       halt("no robot pose (TF map->base), holding still");
@@ -395,6 +400,7 @@ class NeuPANNode {
         planner_->setReferenceSpeed(approach_.reference);
       }
     }
+    planner_->setScanAge(std::max(0.,(ros::Time::now()-last_scan_time_).toSec()));
     const neupan::Vec2 action =
         planner_->forward(robot_state_, obstacle_points_, info);
     last_plan_ms_ = (ros::WallTime::now()-tick).toSec()*1000.;
@@ -456,10 +462,14 @@ class NeuPANNode {
     last_emergency_=emergency.data;
     emergency_pub_.publish(emergency);
     vel_pub_.publish(twist);
+    // Include TF lookup, pending scans and publication. The scheduled time
+    // is in ROS time, so keep it separate from the steady elapsed duration.
+    const double callback_ms = (ros::SteadyTime::now() - started).toSec() * 1e3;
+    const double scheduled_ms = (ros::Time::now() - scheduled).toSec() * 1e3;
     publishArrive(info.arrive && output.cwiseAbs().maxCoeff() < 1e-10);
     updateStall(twist, !motion_allowed || info.arrive || (planner_->isDualAckermann() &&
         info.motion_phase!="forward_tracking" && info.motion_phase!="local_avoidance_recovering"));
-    publishDiagnostics(info, twist);
+    publishDiagnostics(info, twist, callback_ms, scheduled_ms);
     if (motion && forecast_pub_.getNumSubscribers()>0)
       publishForecast(*motion,info.dynamic_tracks);
 
@@ -518,7 +528,8 @@ class NeuPANNode {
   }
 
   void publishDiagnostics(const neupan::NeuPANPlanner::Info& info,
-                          const geometry_msgs::Twist& cmd) {
+                          const geometry_msgs::Twist& cmd, double callback_ms,
+                          double scheduled_ms) {
     diagnostic_msgs::DiagnosticStatus st;
     st.name = "neupan";
     st.hardware_id = base_frame_;
@@ -623,6 +634,8 @@ class NeuPANNode {
     kv("passage_reference_mps",std::to_string(info.passage_speed_limit));
     kv("passage_side_clearance_m",std::to_string(info.passage_side_clearance));
     kv("passage_margin_m",std::to_string(info.passage_margin));
+    kv("seed_heading",std::to_string(info.seed_heading));
+    kv("nrmp_primary",planner_->config().dynamic_avoidance.nrmp_primary ? "true" : "false");
     kv("approach_reference",std::to_string(adapt_speed_ ? approach_.reference : planner_->config().ref_speed));
     kv("approach_limited",adapt_speed_ && approach_.reference+1e-6<planner_->config().ref_speed ? "true" : "false");
     kv("kinematics", neupan::kinematicsName(planner_->robot().kinematics));
@@ -655,6 +668,8 @@ class NeuPANNode {
     kv("cmd_vy", std::to_string(cmd.linear.y));
     kv("cmd_w", std::to_string(cmd.angular.z));
     kv("planner_ms", std::to_string(last_plan_ms_));
+    kv("callback_to_cmd_ms", std::to_string(callback_ms));
+    kv("scheduled_to_cmd_ms", std::to_string(scheduled_ms));
     kv("control_speed", std::to_string(planner_->appliedControl()(0)));
     kv("control_direction", std::to_string(planner_->appliedControl()(1)));
 
@@ -1006,12 +1021,16 @@ class NeuPANNode {
       p.x=estimate.route_points(0,i); p.y=estimate.route_points(1,i); p.z=.04;
       m.points.push_back(p);
     }
-    array.markers.push_back(m);
+    if (!m.points.empty()) array.markers.push_back(m);
+    const auto& config=planner_->config();
+    const bool primary=config.dynamic_avoidance.nrmp_primary;
+    const int samples=primary ? config.receding : 4;
+    const double horizon=primary ? samples*config.step_time : config.dynamic_avoidance.horizon;
     // Each moving cluster assigns the same velocity to all its returns.
     // Draw one vector anchored at a measured point for each distinct flow.
     std::vector<neupan::Vec2> drawn;
     for (int i=0;i<estimate.velocities.cols();++i) {
-      const neupan::Vec2 shift=estimate.velocities.col(i)*planner_->config().dynamic_avoidance.horizon;
+      const neupan::Vec2 shift=estimate.velocities.col(i)*horizon;
       if (shift.norm()<=.015 || std::any_of(drawn.begin(),drawn.end(),
           [&](const auto& prior){return prior.isApprox(shift);})) continue;
       drawn.push_back(shift);
@@ -1027,8 +1046,8 @@ class NeuPANNode {
       m.ns="prediction_samples";m.type=Marker::SPHERE_LIST;
       m.scale.x=m.scale.y=m.scale.z=.042;
       m.points.clear();
-      for (int k=0;k<=4;++k) {
-        auto p=start;p.x+=shift.x()*k/4.;p.y+=shift.y()*k/4.;
+      for (int k=0;k<=samples;++k) {
+        auto p=start;p.x+=shift.x()*k/samples;p.y+=shift.y()*k/samples;
         m.points.push_back(p);
       }
       array.markers.push_back(m);

@@ -37,7 +37,8 @@ class DUNE {
   // point_flow / obs_points: T+1 matrices of (2, N); R_list: T+1 rotations.
   Output forward(const std::vector<Mat2X>& point_flow,
                  const std::vector<Mat22>& R_list,
-                 const std::vector<Mat2X>& obs_points_list) const;
+                 const std::vector<Mat2X>& obs_points_list,
+                 bool flush_denormals = false) const;
 
   const MLP& model() const { return mlp_; }
 

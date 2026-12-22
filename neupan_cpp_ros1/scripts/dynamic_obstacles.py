@@ -6,15 +6,24 @@ position/velocity/acceleration, with a bounded peak speed and no teleportation.
 The absolute-time interface gives the same motion at different integration rates.
 """
 import math
+from fw_mini_sim_sensor import SCENE
 import random
 from bisect import bisect_right
+
+
+def disc_height(spec):
+    # Many archived fixtures encode static furniture as repeated keyframes.
+    frames = spec.get('keyframes', [])
+    stationary = bool(frames) and len({tuple(k[1:]) for k in frames}) == 1
+    default = SCENE['obstacle_height' if stationary else 'pedestrian_height']
+    return float(spec.get('height', default))
 
 
 class MovingDisc:
     def __init__(self, spec, seed, index):
         self.name = str(spec.get('name', 'moving_'+str(index)))
         self.radius = float(spec.get('radius', .18))
-        self.height = float(spec.get('height', .6))
+        self.height = disc_height(spec)
         self.speed = float(spec.get('max_speed', .12))
         self.bounds = tuple(map(float, spec['bounds']))
         self.pause = tuple(map(float, spec.get('pause_seconds', [0., .6])))
@@ -98,7 +107,7 @@ class TriggeredDisc:
     def __init__(self, spec, seed, index, events):
         self.name = str(spec.get('name', 'triggered_' + str(index)))
         self.radius = float(spec.get('radius', .18))
-        self.height = float(spec.get('height', .6))
+        self.height = disc_height(spec)
         self.speed = float(spec.get('max_speed', .4))
         self.bounds = tuple(map(float, spec['bounds']))
         self.start = tuple(map(float, spec.get('start', spec['bounds'][:2])))
@@ -338,6 +347,9 @@ class DynamicObstacles:
 
     def circles(self):
         return [(*d.position,d.radius) for d in self.discs]
+
+    def surfaces(self):
+        return [(*d.position,d.radius,d.height) for d in self.discs]
 
     def rows(self):
         return [dict(time=self.time,name=d.name,x=d.position[0],y=d.position[1],

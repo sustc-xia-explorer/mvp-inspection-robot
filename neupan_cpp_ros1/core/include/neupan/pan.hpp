@@ -17,6 +17,7 @@
 #include <vector>
 
 #include "neupan/dune.hpp"
+#include "neupan/dynamic_prediction.hpp"
 #include "neupan/nrmp.hpp"
 #include "neupan/robot.hpp"
 #include "neupan/types.hpp"
@@ -31,6 +32,10 @@ class PAN {
     int iter_num = 2;
     int dune_max_num = 100;
     double iter_threshold = 0.1;
+    // Optional motion hypotheses in seconds, and SQP initialization in radians.
+    bool compensate_scan_age=false;
+    double flow_time_band=0., seed_heading=0.;
+    bool flush_denormals = false;
   };
 
   PAN(const Robot& robot, const std::string& dune_checkpoint,
@@ -45,6 +50,7 @@ class PAN {
     Mat2X nrmp_points;    // closest points used by NRMP (visualization)
     // False: no solve converged, so opt_u is the nominal with no avoidance.
     bool solved = false;
+    double seed_heading=0.;
     int solver_status = -1;  // raw OsqpEigen::Status of the last solve
   };
 
@@ -53,7 +59,9 @@ class PAN {
                  const Vec& ref_us, const Mat2X& points,
                  const Vec2* applied_command = nullptr, double command_dt = 0.0,
                  const Vec2* applied_acceleration = nullptr,
-                 const Mat2X* point_velocities = nullptr);
+                 const Mat2X* point_velocities = nullptr, double scan_age=0.,
+                 const Mat2X* speed_growth = nullptr,
+                 const std::vector<DynamicPrediction::OccludedArc>* occluded = nullptr);
 
   void reset() { prev_.reset(); }
   NRMP& nrmp() { return nrmp_; }
@@ -64,7 +72,11 @@ class PAN {
     std::vector<Mat22> R;
   };
   PointFlow generatePointFlow(const Mat3X& nom_s, const Mat2X& points,
-                             const Mat2X* point_velocities) const;
+                             const Mat2X* point_velocities, double scan_age,
+                             const Mat2X* speed_growth,
+                             const std::vector<DynamicPrediction::OccludedArc>* occluded) const;
+  double seedNominal(Mat3X& s, Mat2X& u,const Mat3X& ref_s, const Vec& ref_us,
+                     const Mat2X& points, const Mat2X* velocities) const;
   bool stopCriteria(const Mat3X& nom_s, const Mat2X& nom_u,
                     const DUNE::Output* dune_out);
 

@@ -21,6 +21,7 @@ import yaml
 import sys
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from command_guard import limit_command
+import fw_mini_sim_sensor as mid
 
 TAU = 2 * math.pi
 
@@ -261,6 +262,8 @@ class ROSBackend:
         self.args = args
         self.ns = '/neupan_sim_{}_{}'.format(os.getpid(), time.monotonic_ns())
         self.map, self.base, self.laser = [self.ns[1:]+'/'+x for x in ('map', 'base', 'laser')]
+        if args.mid360s:
+            self.base = self.laser = self.ns[1:]+'/base_link'
         self.lock, self.latest = threading.Lock(), (0.0, 0.0, 0.0)
         self.info = dict(solved=None, stop=False, arrive=False, dune_distance=None, planner_ms=None)
         def on_cmd(msg):
@@ -281,19 +284,21 @@ class ROSBackend:
         self.scan_pub = rospy.Publisher(self.ns+'/scan', LaserScan, queue_size=1)
         self.path_pub = rospy.Publisher(self.ns+'/path', ROSPath, queue_size=1, latch=True)
         self.tf, self.static = tf2_ros.TransformBroadcaster(), tf2_ros.StaticTransformBroadcaster()
-        extrinsic = TransformStamped()
-        extrinsic.header.stamp, extrinsic.header.frame_id = rospy.Time.now(), self.base
-        extrinsic.child_frame_id = self.laser
-        extrinsic.transform.translation.x, extrinsic.transform.translation.y = args.sensor[:2]
-        extrinsic.transform.rotation.z = math.sin(args.sensor[2]/2)
-        extrinsic.transform.rotation.w = math.cos(args.sensor[2]/2)
-        self.static.sendTransform(extrinsic)
+        if not args.mid360s:
+            extrinsic = TransformStamped()
+            extrinsic.header.stamp, extrinsic.header.frame_id = rospy.Time.now(), self.base
+            extrinsic.child_frame_id = self.laser
+            extrinsic.transform.translation.x, extrinsic.transform.translation.y = args.sensor[:2]
+            extrinsic.transform.rotation.z = math.sin(args.sensor[2]/2)
+            extrinsic.transform.rotation.w = math.cos(args.sensor[2]/2)
+            self.static.sendTransform(extrinsic)
         self.log = (output/'backend.log').open('w')
         rate = 1/args.dt
         node_command = [os.environ['NEUPAN_ROS_NODE']] if os.environ.get('NEUPAN_ROS_NODE') else ['rosrun', 'neupan_cpp_ros1', 'neupan_node']
         command = node_command + [ '__name:=planner', '__ns:='+self.ns,
                    '_config_file:='+str(args.config), '_dune_checkpoint:='+str(args.model),
                    '_map_frame:='+self.map, '_base_frame:='+self.base, '_lidar_frame:='+self.laser,
+                   '_scan_range_min:='+str(args.scan_min), '_scan_range_max:='+str(args.scan_max),
                    '_control_rate:='+str(rate), '_solver_fail_grace:=0',
                    '/scan:='+self.ns+'/scan', '/initial_path:='+self.ns+'/path',
                    '/neupan_cmd_vel:='+self.ns+'/cmd', '/neupan_arrive:='+self.ns+'/arrive',
@@ -303,7 +308,11 @@ class ROSBackend:
             command.append('/{}:={}/{}'.format(name, self.ns, name))
         self.proc = subprocess.Popen(command, stdout=self.log, stderr=self.log, start_new_session=True)
         initial = [*scene['path'][0], scene['yaw']]
-        ranges, points = make_scan(initial, scene, args.sensor)
+        if args.mid360s:
+            _,_,_,ranges,xy=mid.measure(initial,scene['walls'],scene['circles'])
+            ranges,points=ranges.tolist(),mid.to_map(initial,xy).tolist()
+        else:
+            ranges, points = make_scan(initial,scene,args.sensor)
         # Allow TF subscriptions and initial sensor data to become available.
         self.warming_up = True
         try:
@@ -345,8 +354,8 @@ class ROSBackend:
             scan = self.Scan()
             scan.header.stamp, scan.header.frame_id = tf.header.stamp, self.laser
             scan.angle_min, scan.angle_max = -math.pi, math.pi
-            scan.angle_increment, scan.scan_time = TAU/(len(ranges)-1), self.args.dt
-            scan.range_min, scan.range_max, scan.ranges = 0.1, 5.0, ranges
+            scan.angle_increment, scan.scan_time = (mid.INC if self.args.mid360s else TAU/(len(ranges)-1)), self.args.dt
+            scan.range_min, scan.range_max, scan.ranges = self.args.scan_min, self.args.scan_max, ranges
             self.scan_pub.publish(scan)
             time.sleep(min(.02, self.args.dt/4))
         with self.lock:
@@ -438,6 +447,9 @@ def run_case(args, cfg, name, scene):
     folder = args.output/name
     folder.mkdir(parents=True)
     print('START {} ({})'.format(name, args.backend), flush=True)
+    if args.mid360s:
+        sensor=mid.Sensor(cfg)
+        mid.save_metadata(folder)
     robot = cfg['robot']
     length, width = robot['length'], robot['width']
     state = [*scene['path'][0], scene['yaw']]
@@ -457,8 +469,12 @@ def run_case(args, cfg, name, scene):
         factory = {'core': CoreBackend, 'ros': ROSBackend, 'python': PythonBackend}[args.backend]
         backend = factory(args, scene, folder)
         for index in range(math.ceil(timeout/args.dt)):
-            ranges, points = make_scan(state, scene, args.sensor)
-            v, w, info = backend.step(state, ranges, points)
+            if args.mid360s:
+                frame=sensor.observe(state,scene['walls'],scene['circles'],applied,args.dt)
+                v,w,info=backend.step(frame.pose,frame.ranges.tolist(),frame.points)
+            else:
+                ranges, points = make_scan(state,scene,args.sensor)
+                v,w,info=backend.step(state,ranges,points)
             if not math.isfinite(v) or not math.isfinite(w):
                 reasons.append('non-finite command')
                 break
@@ -598,7 +614,7 @@ def main():
     parser.add_argument('--cases', default='all', help='comma-separated case names, or all')
     parser.add_argument('--output', type=Path, default=Path.home()/'neupan_sim_results'/time.strftime('%Y%m%d_%H%M%S'),
                         help='result directory; adds a timestamp if it already exists')
-    parser.add_argument('--sensor', type=float, nargs=3, default=[.2, .05, .35], metavar=('X', 'Y', 'YAW'))
+    parser.add_argument('--sensor', type=float, nargs=3, default=None, help='Explicit legacy planar test only', metavar=('X', 'Y', 'YAW'))
     parser.add_argument('--goal-tolerance', type=float, default=.15)
     parser.add_argument('--max-cross-track', type=float, default=.35)
     parser.add_argument('--rms-cross-track', type=float, default=.15)
@@ -606,9 +622,14 @@ def main():
     parser.add_argument('--min-clearance', type=float, default=.03)
     parser.add_argument('--timeout', type=float, help='override each case timeout in simulated seconds')
     args = parser.parse_args()
+    mid.check_pause()
     args.config, args.model, args.output, args.binary = [p.expanduser().resolve() for p in (args.config, args.model, args.output, args.binary)]
     cfg = yaml.safe_load(args.config.read_text())
-    args.dt = float(cfg['step_time'])
+    args.mid360s = args.sensor is None
+    if args.mid360s:
+        args.sensor=[0.,0.,0.]
+    args.scan_min,args.scan_max=((mid.SPEC['range_min'],mid.SPEC['range_max']) if args.mid360s else (.1,5.))
+    args.dt = float(cfg.get('control_period',cfg['step_time']))
     if cfg['robot']['kinematics'] != 'diff' or cfg.get('ipath', {}).get('loop', False):
         parser.error('requires diff and loop=false')
     if not 0 < args.dt <= .5:

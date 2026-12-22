@@ -7,8 +7,12 @@
   <arg name="auto_goal" default="false" />
   <arg name="dynamic_approach_speed" default="true" />
   <arg name="output" default="$(env HOME)/neupan_sim_results/dynamic_avoidance" />
+  <arg name="fastlio" default="false" />
+  <arg name="scan_range_min" default="0.05" />
+  <arg name="scan_range_max" default="10.0" />
   <group ns="neupan_dynamic_sim">
     <node pkg="neupan_cpp_ros1" type="rviz_sim.py" name="world" output="screen" required="true">
+      <param name="fastlio" value="$(arg fastlio)" />
       <param name="scenario_file" value="$(arg scenario_file)" />
       <param name="config_file" value="$(arg config_file)" />
       <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
@@ -20,27 +24,18 @@
       <param name="base_frame" value="neupan_dynamic_sim/base_link" />
       <param name="laser_frame" value="neupan_dynamic_sim/laser" />
     </node>
-    <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node" name="cloud_to_scan" output="screen" required="true">
-      <remap from="cloud_in" to="obstacle_cloud" />
-      <remap from="scan" to="scan" />
-      <param name="target_frame" value="neupan_dynamic_sim/laser" />
-      <param name="transform_tolerance" value="0.05" />
-      <param name="min_height" value="0.03" />
-      <param name="max_height" value="1.0" />
-      <param name="angle_min" value="-1.5707963267948966" />
-      <param name="angle_max" value="1.5707963267948966" />
-      <param name="angle_increment" value="0.008726646259971648" />
-      <param name="scan_time" value="0.1" />
-      <param name="range_min" value="0.02" />
-      <param name="range_max" value="8.0" />
-      <param name="use_inf" value="true" />
-    </node>
+    <include file="$(find neupan_cpp_ros1)/launch/sim_mid360s.launch">
+      <arg name="prefix" value="neupan_dynamic_sim" />
+      <arg name="fastlio" value="$(arg fastlio)" />
+      <arg name="scan_range_min" value="$(arg scan_range_min)" />
+      <arg name="scan_range_max" value="$(arg scan_range_max)" />
+    </include>
     <node pkg="neupan_cpp_ros1" type="neupan_node" name="planner" output="screen" required="true">
       <param name="config_file" value="$(arg config_file)" />
       <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
       <param name="map_frame" value="neupan_dynamic_sim/map" />
       <param name="base_frame" value="neupan_dynamic_sim/base_link" />
-      <param name="lidar_frame" value="neupan_dynamic_sim/laser" />
+      <param name="lidar_frame" value="neupan_dynamic_sim/base_link" />
       <param name="applied_cmd_topic" value="/neupan_dynamic_sim/applied_cmd_vel" />
       <param name="rotation_clearance_topic" value="/neupan_dynamic_sim/rotation_clearance" />
       <param name="proximity_stop_topic" value="/neupan_dynamic_sim/proximity_stop" />
@@ -50,8 +45,8 @@
       <param name="scan_timeout" value="0.5" />
       <param name="pose_timeout" value="0.5" />
       <param name="solver_fail_grace" value="0" />
-      <param name="scan_range_min" value="0.02" />
-      <param name="scan_range_max" value="8.0" />
+      <param name="scan_range_min" value="$(arg scan_range_min)" />
+      <param name="scan_range_max" value="$(arg scan_range_max)" />
       <param name="marker_z" value="0.1" />
       <remap from="/scan" to="scan" />
       <remap from="/neupan/obstacle_cloud" to="obstacle_cloud" />

@@ -1,0 +1,61 @@
+<launch>
+  <!-- Parent confines all topics and frames to a simulation namespace. -->
+  <arg name="prefix" />
+  <arg name="fastlio" default="false" />
+  <arg name="scan_range_min" default="0.05" />
+  <arg name="scan_range_max" default="10.0" />
+  <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node" name="cloud_to_scan" output="screen" required="true">
+    <remap from="cloud_in" to="obstacle_cloud" />
+    <remap from="scan" to="scan" />
+    <param name="target_frame" value="$(arg prefix)/base_link" />
+    <param name="transform_tolerance" value="0.05" />
+    <param name="min_height" value="0.03" />
+    <param name="max_height" value="1.00" />
+    <param name="angle_min" value="-3.1415926" />
+    <param name="angle_max" value="3.1415926" />
+    <param name="angle_increment" value="0.008726646259971648" />
+    <param name="scan_time" value="0.1" />
+    <param name="range_min" value="$(arg scan_range_min)" />
+    <param name="range_max" value="$(arg scan_range_max)" />
+    <param name="use_inf" value="true" />
+  </node>
+  <group if="$(arg fastlio)">
+    <rosparam command="load" file="$(find fast_lio)/config/mid360.yaml" />
+    <param name="common/lid_topic" value="/$(arg prefix)/livox/lidar_local" />
+    <param name="common/imu_topic" value="/$(arg prefix)/livox/imu" />
+    <param name="preprocess/blind" value="$(arg scan_range_min)" />
+    <param name="mapping/det_range" value="$(arg scan_range_max)" />
+    <param name="mapping/extrinsic_est_en" value="false" />
+    <param name="feature_extract_enable" value="false" />
+    <param name="pcd_save/pcd_save_en" value="false" />
+    <param name="point_filter_num" value="1" />
+    <param name="filter_size_surf" value="0.2" />
+    <param name="filter_size_map" value="0.2" />
+    <param name="max_iteration" value="3" />
+    <param name="cube_side_length" value="1000.0" />
+    <node pkg="neupan_cpp_ros1" type="livox_local_filter_node" name="lidar_filter" required="true">
+      <rosparam command="load" file="$(find fast_lio)/config/mid360.yaml" />
+      <rosparam command="load" file="$(find neupan_cpp_ros1)/config/fw_mini_perception.yaml" />
+      <param name="target_frame" value="$(arg prefix)/base_link" />
+      <param name="body_frame" value="$(arg prefix)/body" />
+      <param name="sensor_min_range" value="$(arg scan_range_min)" />
+      <param name="max_range" value="$(arg scan_range_max)" />
+      <remap from="/neupan/footprint" to="lidar_footprint" />
+      <remap from="raw" to="livox/lidar" />
+      <remap from="filtered" to="livox/lidar_local" />
+      <remap from="cloud" to="obstacle_cloud" />
+      <remap from="diagnostics" to="lidar_filter_diagnostics" />
+    </node>
+    <!-- Upstream FAST-LIO uses absolute output names and unprefixed TF.
+         The world relays its Odometry into the calibrated simulation TF tree. -->
+    <node pkg="fast_lio" type="fastlio_mapping" name="laserMapping" required="true" output="screen">
+      <remap from="/tf" to="lio/internal_tf" />
+      <remap from="/Odometry" to="lio/odometry" />
+      <remap from="/cloud_registered" to="lio/cloud_registered" />
+      <remap from="/cloud_registered_body" to="lio/cloud_registered_body" />
+      <remap from="/cloud_effected" to="lio/cloud_effected" />
+      <remap from="/Laser_map" to="lio/map" />
+      <remap from="/path" to="lio/path" />
+    </node>
+  </group>
+</launch>

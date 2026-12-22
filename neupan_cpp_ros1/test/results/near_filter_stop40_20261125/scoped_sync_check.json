@@ -1,6 +1,0 @@
-{
-  "fw_filter_and_configs_match_ipc": true,
-  "planner_threshold_diagnostic_present_locally": true,
-  "other_local_planner_changes_preserved": true,
-  "note": "Local external-path handling is separate development; deployed FW planner is the verified IPC version recorded in deployment.json."
-}

@@ -2,7 +2,6 @@
 """Interactive ROS1 world for the real neupan_node; no chassis connection."""
 import csv
 import hashlib
-import heapq
 import json
 import math
 from pathlib import Path
@@ -12,9 +11,11 @@ import threading
 import time
 
 import yaml
+import numpy as np
 
 # Also works through catkin's devel-space relay and after catkin install.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import fw_mini_sim_sensor as mid
 from planar_kinematics import PlanarPlant, control_difference
 from dynamic_obstacles import DynamicObstacles
 from simulation_test import (clearance, create_output_directory,
@@ -32,6 +33,13 @@ class World:
             raise ValueError('This virtual plant supports diff, omni or dual_ackermann')
         if self.robot['kinematics']=='dual_ackermann':
             self.robot['dual_ackermann']=self.planner.get('dual_ackermann',{})
+        self.fw_mini = self.robot['kinematics']=='dual_ackermann' or (
+            math.isclose(self.robot.get('length',0),mid.SHAPE['length']) and
+            math.isclose(self.robot.get('width',0),mid.SHAPE['width']))
+        if self.fw_mini:
+            # Override old sensor blocks at read time, including immutable 147 fixtures.
+            self.config['sensor'] = mid.sensor_config()
+        self.wall_surfaces, self.static_surfaces = [], []
         self.map_file = self.scenario_file.parent/self.config['map_file']
         environment = yaml.safe_load(self.map_file.read_text())
         self.width, self.height = [float(environment['world'][x]) for x in ('width', 'height')]
@@ -54,7 +62,10 @@ class World:
         self.rectangles, self.scene = [], dict(circles=[], walls=[])
         for obstacle in environment['obstacles']:
             shape, pose = obstacle['shape'], obstacle['pose']
+            height = shape.get('height',obstacle.get('height'))
             if shape['type'] == 'circle':
+                self.static_surfaces.append((pose['x'],pose['y'],shape['radius'],
+                                             height or mid.SCENE['obstacle_height']))
                 self.scene['circles'].append((pose['x'], pose['y'], shape['radius']))
             elif shape['type'] == 'rectangle':
                 rectangle = (pose['x'], pose['y'], pose.get('yaw', 0), shape['length'], shape['width'])
@@ -67,6 +78,7 @@ class World:
                     corners.append((x+rx, y+ry))
                 for a, b in zip(corners, corners[1:]+corners[:1]):
                     self.scene['walls'].append((*a, *b))
+                    self.wall_surfaces.append((*a,*b,height or mid.SCENE['wall_height']))
             else:
                 raise ValueError('Unsupported obstacle: '+str(shape['type']))
         # Clicked/real-time obstacles: scanned by the virtual sensor and used
@@ -141,6 +153,13 @@ class World:
         return dict(circles=self.scene['circles']+self.live_circles+self.dynamic.circles(),
                     walls=self.scene['walls'])
 
+    def static_rotation_clearance(self, pose):
+        # The original static fixtures explicitly provide a known map. An
+        # unknown rear sweep in a dynamic world needs an independent sensor.
+        if self.live_circles or self.dynamic.discs:
+            return False
+        return self.point_clearance(*pose[:2])-self.radius >= max(.10, self.planner['collision_threshold'])
+
     def set_dynamic_time(self, elapsed, vehicle=None):
         self.dynamic.update(elapsed, vehicle)
 
@@ -150,7 +169,17 @@ class World:
         return clearance(state, self.live_scene(), self.robot['length'], self.robot['width'],
                          self.robot.get('wheelbase', 0)/2)
 
+    def surfaces(self):
+        return (self.static_surfaces + [(*c,mid.SCENE['obstacle_height']) for c in self.live_circles] +
+                [(*d.position,d.radius,d.height) for d in self.dynamic.discs])
+
+    def observe(self, sensor, state, motion, dt=mid.PERIOD, confirm=True):
+        return sensor.observe(state,self.wall_surfaces,self.surfaces(),motion,dt,confirm)
+
     def scan(self, state):
+        if self.fw_mini:
+            _,_,_,ranges,xy = mid.measure(state,self.wall_surfaces,self.surfaces())
+            return np.where(np.isfinite(ranges),ranges,np.nan).tolist(),mid.to_map(state,xy).tolist()
         sensor = self.config['sensor']
         scene = self.live_scene()
         sx, sy, yaw = sensor_pose(state, sensor['offset'])
@@ -227,13 +256,13 @@ class World:
 
 
 def run_ros():
+    mid.check_pause()
     import rospy
     import tf2_ros
-    from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, PointStamped, TransformStamped, Twist, TwistStamped
+    from fw_mini_sim_ros import RosSensor
+    from geometry_msgs.msg import PoseStamped, PoseWithCovarianceStamped, PointStamped, Twist, TwistStamped
     from nav_msgs.msg import OccupancyGrid, Odometry, Path as ROSPath
-    from sensor_msgs.msg import LaserScan, PointField, PointCloud2
-    from sensor_msgs import point_cloud2
-    from std_msgs.msg import Header
+    from sensor_msgs.msg import LaserScan, PointCloud2
     from std_msgs.msg import Bool
     from diagnostic_msgs.msg import DiagnosticArray
     from std_srvs.srv import Trigger, TriggerResponse
@@ -270,6 +299,7 @@ def run_ros():
             self.tf, self.static = tf2_ros.TransformBroadcaster(), tf2_ros.StaticTransformBroadcaster()
             self.applied_pub = rospy.Publisher('applied_cmd_vel', TwistStamped, queue_size=1)
             self.coverage_pub=rospy.Publisher('rotation_clearance',Bool,queue_size=1)
+            self.sensors = RosSensor(self,rospy.get_param('~fastlio',False))
             self.scan_pub = rospy.Publisher('scan', LaserScan, queue_size=1)
             self.cloud_pub = rospy.Publisher('obstacle_cloud', PointCloud2, queue_size=1)
             self.capability_pub = rospy.Publisher('proximity_guard_alive',Bool,queue_size=1)
@@ -307,7 +337,8 @@ def run_ros():
                                  (['motion_phase','steering_alignment']+['steer_'+str(i) for i in range(4)]
                                   if self.plant.model=='dual_ackermann' else [])+['ros_stamp_ns'])
             (self.output/'planner.yaml').write_text(self.world.robot_file.read_text())
-            (self.output/'scenario.yaml').write_text(self.world.scenario_file.read_text())
+            (self.output/'scenario.yaml').write_text(yaml.safe_dump(self.world.config,sort_keys=False))
+            mid.save_metadata(self.output, fastlio=self.sensors.fastlio)
             (self.output/'map.yaml').write_text(self.world.map_file.read_text())
             model = Path(rospy.get_param('~dune_checkpoint'))
             (self.output/'run.json').write_text(json.dumps(dict(
@@ -395,10 +426,11 @@ def run_ros():
             clear = self.marker(0,Marker.CYLINDER,stamp,'live_obstacles')
             clear.action=Marker.DELETEALL
             array.markers.append(clear)
-            for i, (x, y, radius) in enumerate(self.world.live_circles+self.world.dynamic.circles()):
+            surfaces = self.world.surfaces()[len(self.world.static_surfaces):]
+            for i, (x, y, radius, height) in enumerate(surfaces):
                 marker = self.marker(i, Marker.CYLINDER, stamp, 'live_obstacles')
-                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, .15
-                marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, .3
+                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, height/2
+                marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, height
                 marker.color.r, marker.color.g, marker.color.b, marker.color.a = 1., .15, .1, .95
                 array.markers.append(marker)
             from geometry_msgs.msg import Point
@@ -427,16 +459,7 @@ def run_ros():
 
         def publish_static(self):
             stamp = rospy.Time.now()
-            transforms = []
-            offset = self.world.config['sensor']['offset']
-            for parent, child, x, y, yaw in [(self.frame, self.odom_frame, 0., 0., 0.),
-                                            (self.base, self.laser, *offset)]:
-                tf = TransformStamped()
-                tf.header.frame_id, tf.header.stamp, tf.child_frame_id = parent, stamp, child
-                tf.transform.translation.x, tf.transform.translation.y = x, y
-                tf.transform.rotation.z, tf.transform.rotation.w = math.sin(yaw/2), math.cos(yaw/2)
-                transforms.append(tf)
-            self.static.sendTransform(transforms)
+            self.static.sendTransform(self.sensors.statics(stamp))
             grid = OccupancyGrid()
             grid.header.stamp, grid.header.frame_id = stamp, self.frame
             grid.info.resolution = self.world.resolution
@@ -447,16 +470,17 @@ def run_ros():
             self.map_pub.publish(grid)
             array = MarkerArray()
             for i, (x, y, yaw, length, width) in enumerate(self.world.rectangles):
+                height=self.world.wall_surfaces[4*i][4]
                 marker = self.marker(i, Marker.CUBE, stamp, 'obstacles')
-                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, .15
+                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, height/2
                 marker.pose.orientation.z, marker.pose.orientation.w = math.sin(yaw/2), math.cos(yaw/2)
-                marker.scale.x, marker.scale.y, marker.scale.z = length, width, .3
+                marker.scale.x, marker.scale.y, marker.scale.z = length, width, height
                 marker.color.r, marker.color.g, marker.color.b, marker.color.a = .4, .45, .5, .9
                 array.markers.append(marker)
-            for x, y, radius in self.world.scene['circles']:
+            for x,y,radius,height in self.world.static_surfaces:
                 marker = self.marker(len(array.markers), Marker.CYLINDER, stamp, 'obstacles')
-                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, .15
-                marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, .3
+                marker.pose.position.x, marker.pose.position.y, marker.pose.position.z = x, y, height/2
+                marker.scale.x, marker.scale.y, marker.scale.z = 2*radius, 2*radius, height
                 marker.color.r, marker.color.g, marker.color.b, marker.color.a = .8, .35, .2, .9
                 array.markers.append(marker)
             self.obstacles_pub.publish(array)
@@ -469,16 +493,13 @@ def run_ros():
             return msg
 
         def publish_state(self, stamp, v, w, gap):
-            x, y, yaw = self.state
-            tf = TransformStamped()
-            tf.header.stamp, tf.header.frame_id, tf.child_frame_id = stamp, self.odom_frame, self.base
-            tf.transform.translation.x, tf.transform.translation.y = x, y
-            tf.transform.rotation.z, tf.transform.rotation.w = math.sin(yaw/2), math.cos(yaw/2)
-            self.tf.sendTransform(tf)
+            if not self.sensors.ready(stamp):
+                return
+            x, y, yaw = self.sensors.pose
             odom = Odometry()
-            odom.header.stamp, odom.header.frame_id, odom.child_frame_id = stamp, self.odom_frame, self.base
+            odom.header.stamp, odom.header.frame_id, odom.child_frame_id = self.sensors.last, self.odom_frame, self.base
             odom.pose.pose.position.x, odom.pose.pose.position.y = x, y
-            odom.pose.pose.orientation = tf.transform.rotation
+            odom.pose.pose.orientation.z,odom.pose.pose.orientation.w=math.sin(yaw/2),math.cos(yaw/2)
             odom.twist.twist.linear.x = v
             if self.omni:
                 odom.twist.twist.linear.y = w
@@ -491,13 +512,13 @@ def run_ros():
             dx, dy = rotate(self.world.robot.get('wheelbase', 0)/2, 0, yaw)
             body.pose.position.x += dx
             body.pose.position.y += dy
-            body.pose.position.z = .10
-            body.scale.x, body.scale.y, body.scale.z = self.world.robot['length'], self.world.robot['width'], .20
+            body.pose.position.z = mid.SHAPE['height']/2
+            body.scale.x, body.scale.y, body.scale.z = self.world.robot['length'], self.world.robot['width'], mid.SHAPE['height']
             body.color.r, body.color.g, body.color.b = (1., .1, .1) if self.collided else (.1, .55, .95)
             array.markers.append(body)
             arrow = self.marker(1, Marker.ARROW, stamp)
             arrow.pose.position.x, arrow.pose.position.y, arrow.pose.position.z = x, y, .25
-            arrow.pose.orientation = tf.transform.rotation
+            arrow.pose.orientation = odom.pose.pose.orientation
             arrow.scale.x, arrow.scale.y, arrow.scale.z = .4, .06, .06
             arrow.color.r, arrow.color.g = 1., .8
             array.markers.append(arrow)
@@ -560,11 +581,15 @@ def run_ros():
                 with self.lock:
                     pending, pose = self.pending_goal, self.pending_pose
                     self.pending_goal, self.pending_pose = None, None
+                    if pose is not None and self.sensors.fastlio:
+                        rospy.logwarn('Restart the isolated FAST-LIO simulation to reset its map and initial pose')
+                        pose = None
                     if pose is not None:
                         if self.world.clearance(pose) > 0:
                             if self.goal_history and self.goal_history[-1].get('status') == 'tracking':
                                 self.goal_history[-1]['status'] = 'pose_reset'
                             self.state, self.goal = pose, None
+                            self.sensors.reset(pose)
                             self.applied = (0., 0.)
                             self.plant.reset()
                             self.active, self.acknowledged, self.arrived, self.collided = False, False, False, False
@@ -574,7 +599,10 @@ def run_ros():
                             pending = None
                         else:
                             rospy.logwarn('Rejected initial pose: footprint overlaps an obstacle')
-                    if auto_goal and now-self.started > 2:
+                    ready=self.sensors.ready(rospy.Time.now())
+                    if pending is not None and not ready:
+                        self.pending_goal,pending=pending,None
+                    if auto_goal and now-self.started > 2 and ready:
                         pending = self.world.config['default_goal']
                         auto_goal = False
                     if pending is not None:
@@ -585,7 +613,7 @@ def run_ros():
                         try:
                             if self.collided:
                                 raise ValueError('Reset pose after collision before selecting another goal')
-                            route = self.world.route(self.state, pending)
+                            route = self.world.route(self.sensors.pose, pending)
                             self.goal, self.active = tuple(pending), True
                             if self.dynamic_started is None:self.dynamic_started=now
                             self.goal_history.append(dict(goal=self.goal, wall_seconds=now-self.started, status='tracking'))
@@ -600,7 +628,7 @@ def run_ros():
                     previous_applied = self.plant.control
                     raw_v, raw_w = self.command
                     v, w = raw_v, raw_w
-                    if (not self.active or not self.acknowledged or self.arrived or self.collided or
+                    if (not ready or not self.active or not self.acknowledged or self.arrived or self.collided or
                             now-self.receipt > self.world.config.get('command_timeout', .5)):
                         v, w = 0., 0.
                     if not math.isfinite(v) or not math.isfinite(w):
@@ -640,38 +668,14 @@ def run_ros():
                     self.capability_pub.publish(Bool(data=True))
                     self.publish_state(stamp, v, w, self.world.clearance(self.state))
                     if self.plant.model=='dual_ackermann':
-                        # Simulator-only STATIC map certificate for the complete
-                        # swept circle, not an inference from the front scan.
-                        known=self.world.point_clearance(*self.state[:2])-self.world.radius>=.10
-                        known=known and all(math.dist(self.state[:2],d.position)-d.radius-self.world.radius>=.10
-                                            for d in self.world.dynamic.discs)
+                        known=(self.sensors.ready(stamp) and
+                               self.world.static_rotation_clearance(self.sensors.pose))
                         self.coverage_pub.publish(Bool(data=known))
                     if now >= next_scan:
                         # Keep the configured sensor cadence across timer jitter.
                         # A missed period skips a frame, never a burst of stale scans.
                         next_scan += (1+int((now-next_scan)*scan_hz))/scan_hz
-                        ranges, _ = self.world.scan(self.state)
-                        scan = LaserScan()
-                        scan.header.stamp, scan.header.frame_id = stamp, self.laser
-                        scan.angle_min=self.world.config['sensor'].get('angle_min',-math.pi)
-                        scan.angle_max=self.world.config['sensor'].get('angle_max',math.pi)
-                        scan.angle_increment, scan.scan_time = (scan.angle_max-scan.angle_min)/(len(ranges)-1), 1/scan_hz
-                        scan.range_min, scan.range_max = self.world.config['sensor']['range_min'], self.world.config['sensor']['range_max']
-                        scan.ranges = ranges
-                        if self.cloud_mode:
-                            # Synthetic obstacle returns, already above the ground plane.
-                            # Three vertical samples at <=6 cm separation support each ray.
-                            points=[]
-                            for i,distance in enumerate(ranges):
-                                if not math.isfinite(distance):continue
-                                a=scan.angle_min+i*scan.angle_increment
-                                for height in (.08,.11,.14):
-                                    points.append((distance*math.cos(a),distance*math.sin(a),height,30.,1.))
-                            fields=[PointField(name=n,offset=4*i,datatype=PointField.FLOAT32,count=1)
-                                    for i,n in enumerate(('x','y','z','intensity','support'))]
-                            self.cloud_pub.publish(point_cloud2.create_cloud(
-                                Header(stamp=stamp,frame_id=self.laser),fields,points))
-                        else:self.scan_pub.publish(scan)
+                        self.sensors.sample(stamp,v,w)
                         if self.world.dynamic.discs:
                             self.publish_live_obstacles()
                             self.dynamic_writer.writerows(self.world.dynamic.rows())

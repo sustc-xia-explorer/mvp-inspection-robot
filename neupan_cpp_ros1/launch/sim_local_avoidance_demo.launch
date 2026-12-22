@@ -1,6 +1,6 @@
 <launch>
   <!-- Interactive RViz demo for scan-only local avoidance.
-       The simulated lidar is the front 180-degree sector only (beams -90..+90).
+       The virtual Mid-360S uses the calibrated mount and base_link projection.
        1) Set the goal with 2D Nav Goal.
        2) Click Publish Point in the corridor to add a scan-only obstacle.
           Click at least ~2 m ahead of the robot. If the obstacle appears too
@@ -20,6 +20,7 @@
   <arg name="scenario_file" default="$(find neupan_cpp_ros1)/config/scenario_local_avoidance_demo.yaml" />
   <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann_navigation.yaml" />
   <arg name="output" default="$(env HOME)/neupan_sim_results/local_avoidance_demo" />
+  <arg name="fastlio" default="false" />
   <include file="$(find neupan_cpp_ros1)/launch/sim_complete.launch">
     <arg name="scenario_file" value="$(arg scenario_file)" />
     <arg name="config_file" value="$(arg config_file)" />
@@ -27,7 +28,6 @@
     <arg name="auto_goal" value="$(arg auto_goal)" />
     <arg name="output" value="$(arg output)" />
     <arg name="rotation_clearance_topic" value="/neupan_sim/rotation_clearance" />
-    <arg name="scan_range_min" value="0.05" />
-    <arg name="scan_range_max" value="8.0" />
+    <arg name="fastlio" value="$(arg fastlio)" />
   </include>
 </launch>

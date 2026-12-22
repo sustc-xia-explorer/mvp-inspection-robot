@@ -1,0 +1,46 @@
+# Simulation only. Vehicle axes: X forward, Y left, Z up. Distances in metres.
+# The mount and IMU extrinsics are read from fw_mini_tf.launch and fw_mini_perception.yaml.
+model: Livox-Mid-360S
+range_min: 0.05
+range_max: 10.0
+physical_blind: 0.10
+reference_only_below: 0.20
+rate: 10.0
+points_per_second: 200000
+channels: 4
+# Effective vertical aperture in the LiDAR frame before applying mount TF.
+# Use the field estimate as a conservative upper gate. Preserve the measured pattern.
+vertical_deg: [-7.0, 47.0]
+directions: calibration/mid360s_angles_20261222.npz
+# A /scan bin is not a physical beam. The projected scan is base_link centred.
+beams: 720
+min_height: 0.03
+max_height: 1.0
+# Medians from the field bag 2026-12-17. The offline sensor clock is 10 Hz.
+scan_age_s: 0.118105
+odom_age_s: 0.027101
+body: {length: 0.495, width: 0.36, height: 0.32}
+# Fallbacks for old XY-only maps. Explicit object/shape heights take priority.
+scene: {wall_height: 2.5, obstacle_height: 0.60, pedestrian_height: 1.70}
+imu:
+  rate: 200
+  gyro_std_rad_s: [0.00167425, 0.00158150, 0.00138544]
+  acc_std_g: [0.00663462, 0.00439549, 0.00679862]
+# Effective FAST-LIO settings at the IPC. Simulation range overrides its blind and det_range.
+lio:
+  scan_line: 4
+  point_filter_num: 1
+  filter_size_surf: 0.20
+  filter_size_map: 0.20
+  max_iteration: 3
+  fov_degree: 360
+  extrinsic_est_en: false
+  time_sync_en: false
+  time_offset_lidar_to_imu: 0.0
+  acc_cov: 0.1
+  gyr_cov: 0.1
+  b_acc_cov: 0.0001
+  b_gyr_cov: 0.0001
+# The planar fallback uses a rolling submap, independently from truth scoring.
+localization: {keyframes: 6, keyframe_step_m: 0.30, keyframe_turn_deg: 12, min_pairs: 18, max_match_m: 0.15}
+ultrasound: {enabled: false, calibration: null}

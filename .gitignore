@@ -1,39 +1,91 @@
-# ---- Build / install artifacts ----
-# colcon (run at repo root) and any stray cmake build trees
-/build/
-/install/
-/log/
+# Public project overview and hand-picked demonstrations.
+*.[mM][dD]
+!/README.md
+/COMMIT_MESSAGE.txt
+/UPDATE_CONTENTS_*.json
+/docs/*
+!/docs/media/
+/docs/media/*
+!/docs/media/fw-mini-static.gif
+!/docs/media/fw-mini-dynamic.gif
+/images/
+/neupan_cpp_ros1/docs/
+
+# Keep recorded experiments, local analysis and deployment state private.
+**/results/
+**/results_*/
+**/roslogs/
+**/ros_logs/
+**/replays_*/
+**/training_runs/
+/STOP_SIMULATION
+/deps/
+/neupan_sim_results/
+/neupan_hardware_results/
+/tools/model/*/*
+!/tools/model/fw_mini/model_5000.pth
+!/tools/model/rect85x55_4ws_v1/model_5000.pth
+*.bag
+*.bag.active
+*.bag.*
+*.rosbag
+*.sqlite3
+*.db3
+*.pcd
+*.mcap
+*.log
+*.mp4
+*.mov
+*.webm
+*.avi
+*.mkv
+!/docs/media/fw-mini-static.mp4
+!/docs/media/fw-mini-dynamic.mp4
+*.tar.gz
+*.zip
+.env
+.env.*
+*.pem
+*.key
+
+# Generated catalogs, experiment-specific report scripts and historical copies.
+/script/*_20??????.py
+/script/*_20??????.sh
+/script/prepare_wait_relaxed_fixtures.py
+/script/refresh_fixture_manifest.py
+/script/relax_non_d_wait.py
+/neupan_cpp_ros1/* copy.*
+/neupan_cpp_ros1/launch/* copy.*
+/neupan_cpp_ros1/config/profiles/index.yaml
+/neupan_cpp_ros1/config/profiles/all_profiles.csv
+/neupan_cpp_ros1/config/profiles/examples/
+/neupan_cpp_ros1/config/profiles/experiments/
+/neupan_cpp_ros1/config/profiles/upstream/
+/neupan_cpp_ros1/tools/catalog_profiles.py
+/neupan_cpp_ros1/tools/report_omni_versions.py
+/neupan_cpp_ros1/tools/audit_omni_versions.py
+
+# Build products and local tooling.
 build/
 build_test/
-
-# ---- CMake ----
+build_logs/
+install/
+devel/
+log/
 CMakeCache.txt
 CMakeFiles/
 cmake_install.cmake
 Makefile
 compile_commands.json
 *.cmake.user
-
-# ---- Python ----
 __pycache__/
 *.py[cod]
 *.egg-info/
+.pytest_cache/
 .venv/
 venv/
-
-# ---- Editor / OS ----
 .vscode/
 .idea/
 *.swp
 *~
 .DS_Store
-
-# ---- ROS ----
-*.bag
-*.db3
-
-# NOTE: models/*.bin and libneupan/tests/data/*.nptf are intentionally
-# tracked -- they are required to run the demo and the unit tests.
-
-# Build logs from local cmake/make runs
-build_logs/

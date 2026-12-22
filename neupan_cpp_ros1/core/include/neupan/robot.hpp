@@ -43,6 +43,14 @@ struct DualAckermannLimits {
   double braking_acceleration = 0.10, reaction_time = 0.30;
   double linear_jerk = 0.6, angular_jerk = 1.5;
   double command_linear_jerk = 0.4, command_angular_jerk = 1.2;
+  // Opt in to pre-braking for curvature, goal and restricted sight lines.
+  bool preview_speed = false;
+  // Smooth the reference ramp without tightening the feasible command set.
+  // Zero preserves the original ramp computed at the command jerk limit.
+  double reference_linear_jerk = 0.;
+  // Optional rise rate of the dual-Ackermann guidance only. Zero keeps
+  // the full physical acceleration available in the reference trajectory.
+  double reference_forward_acceleration = 0.;
   double wheelOrbitRadius() const { return std::hypot(axle_distance/2.,track_width/2.); }
   double rollingCurvature() const {
     const double tangent=std::tan(rolling_steering_limit);

@@ -62,7 +62,8 @@ DUNE::DUNE(const Robot& robot, const std::string& checkpoint_path)
 
 DUNE::Output DUNE::forward(const std::vector<Mat2X>& point_flow,
                            const std::vector<Mat22>& R_list,
-                           const std::vector<Mat2X>& obs_points_list) const {
+                           const std::vector<Mat2X>& obs_points_list,
+                           bool flush_denormals) const {
   const size_t stages = point_flow.size();  // T+1
   if (R_list.size() != stages || obs_points_list.size() != stages)
     throw std::invalid_argument("dune: list size mismatch");
@@ -77,7 +78,7 @@ DUNE::Output DUNE::forward(const std::vector<Mat2X>& point_flow,
     all_points.middleCols(off, p.cols()) = p.cast<float>();
     off += p.cols();
   }
-  const MatF total_mu = mlp_.forward(all_points);
+  const MatF total_mu = mlp_.forward(all_points, flush_denormals);
 
   Output out;
   out.mu_list.reserve(stages);

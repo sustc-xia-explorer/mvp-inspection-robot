@@ -16,6 +16,7 @@ import yaml
 PACKAGE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PACKAGE/'scripts'))
 from rviz_sim import World
+import fw_mini_sim_sensor as mid
 from planar_kinematics import PlanarPlant
 from validate_live_avoidance import Probe
 from dynamic_checks import check_motion
@@ -99,7 +100,10 @@ def animate(out,world,path,trace,moving):
 
 
 def run(name,scenario,config,model,root,seconds,make_gif=False,plot=True):
+    mid.check_pause()
     out=root/name;out.mkdir()
+    scenario['sensor']=mid.sensor_config()
+    mid.save_metadata(out)
     scenario_path=out/'scenario.yaml';scenario_path.write_text(yaml.safe_dump(scenario,sort_keys=False))
     world=World(scenario_path,config)
     path=world.route(world.config['initial_pose'],world.config['default_goal'])
@@ -110,24 +114,25 @@ def run(name,scenario,config,model,root,seconds,make_gif=False,plot=True):
     probe=Probe(config,model,out,path);plant=PlanarPlant(copy.deepcopy(world.robot))
     state=list(world.config['initial_pose']);motion=(0.,0.);trace=[];moving=[];routes=[]
     low=max_low=0.;started=False;collided=False;begin=time.monotonic();last_replans=-1
-    step=float(world.planner['step_time']);goal=world.config['default_goal']
+    sensor=mid.Sensor(world.planner,world.dynamic.seed)
+    step=float(world.planner.get('control_period',world.planner['step_time']));goal=world.config['default_goal']
     validation=scenario.get('validation',{})
     seconds=min(seconds,validation.get('seconds',seconds))
     try:
         for k in range(math.ceil(seconds/step)):
             t=k*step;world.set_dynamic_time(t)
-            _,points=world.scan(state);moving.extend(world.dynamic.rows())
-            # Ground-truth rotation permission is simulator-only, never a hardware sensor claim.
-            rotation_gap=min([world.point_clearance(*state[:2])-world.radius]+
-                [math.dist(state[:2],d.position)-d.radius-world.radius for d in world.dynamic.discs])
-            probe.call('COVERAGE '+str(int(rotation_gap>=world.planner['collision_threshold']))+'\n')
-            response=probe.step(state,motion,points,step);v,w=response[:2]
+            frame=world.observe(sensor,state,motion,step)
+            points=frame.points;moving.extend(world.dynamic.rows())
+            probe.call(f'SCAN_AGE {frame.age}\n')
+            known=world.static_rotation_clearance(frame.pose)
+            probe.call('COVERAGE '+str(int(known))+'\n')
+            response=probe.step(frame.pose,motion,points,step);v,w=response[:2]
             if not all(math.isfinite(a) for a in (v,w)):raise RuntimeError('Nonfinite planner command')
             goal_error=math.dist(state[:2],goal)
             if abs(motion[0])>.025:started=True
             low=low+step if started and abs(motion[0])<.02 and goal_error>.2 else 0.
             max_low=max(max_low,low)
-            row=dict(time=t,x=state[0],y=state[1],yaw=state[2],requested_v=v,requested_w=w,
+            row=dict(**frame.diagnostics(),time=t,x=state[0],y=state[1],yaw=state[2],requested_v=v,requested_w=w,
                      applied_v=motion[0],applied_w=motion[1],min_step_gap=world.clearance(state),
                      dune_distance=response[5],solved=bool(response[2]),solver_status=int(response[13]),
                      stop=bool(response[3]),arrive=bool(response[4]),planner_ms=response[6],
@@ -196,9 +201,11 @@ def main():
     parser.add_argument('--cases',default='all')
     parser.add_argument('--gif',action='store_true')
     parser.add_argument('--speed-scale',type=float,default=1.,help='Reduce obstacle speed only, in (0,1]')
-    parser.add_argument('--fov-deg',type=int,choices=[180,360],default=180,
-                        help='Compare front coverage against ideal full planar coverage')
-    args=parser.parse_args();args.output.mkdir(parents=True,exist_ok=False);Probe.backend=args.backend.resolve()
+    parser.add_argument('--fov-deg',type=int,choices=[360],default=360,
+                        help='Mid-360S physical horizontal aperture')
+    args=parser.parse_args()
+    mid.check_pause()
+    args.output.mkdir(parents=True,exist_ok=False);Probe.backend=args.backend.resolve()
     if not 0.<args.speed_scale<=1.:parser.error('speed-scale must be in (0,1]; obstacle cap is 0.8 m/s')
     selected=args.cases.split(',');reports=[]
     for scene in args.scenes.split(','):
@@ -212,9 +219,7 @@ def main():
                 scenario=copy.deepcopy(template)
                 scenario['map_file']=str((PACKAGE/'config'/scenario['map_file']).resolve())
                 scenario['dynamic_obstacles']['seed']=seed
-                scenario['sensor']['angle_min']=-math.radians(args.fov_deg)/2
-                scenario['sensor']['angle_max']=math.radians(args.fov_deg)/2
-                scenario['sensor']['beams']=args.fov_deg*2+1
+                scenario['sensor']=mid.sensor_config()
                 for obj in scenario['dynamic_obstacles']['objects']:
                     if scripted and scale!=1.:parser.error('Scripted scenes set fixed arrival times')
                     obj['max_speed']*=scale

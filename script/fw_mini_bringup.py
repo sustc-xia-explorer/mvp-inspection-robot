@@ -24,6 +24,7 @@ import xml.etree.ElementTree as ET
 
 PROFILE = "config/fw_mini_dual_ackermann.yaml"
 NAVIGATION_PROFILE = "config/fw_mini_dual_ackermann_navigation.yaml"
+V11_F04_PROFILE = "config/profiles/ros1/fw_mini_v11_f04_interface.yaml"
 INDOOR_V7_PROFILE = "config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml"
 CONTROL_GEAR = 6
 FRAME_EDGES = (("body", "base_link"), ("map", "camera_init"))
@@ -85,7 +86,10 @@ def arguments(argv=None):
     parser.add_argument("--bridge-only", action="store_true", help="启动感知与底盘桥接，使用 /fw_mini/test_cmd，不启动规划器")
     parser.add_argument("--perception-only", action="store_true", help="只启动雷达、TF、8m点云、FAST-LIO、扫描和可选RViz；不启动底盘/桥接/规划器")
     parser.add_argument("--global-navigation", action="store_true", help="启用FAST-LIO栅格地图和双阿克曼A*；局部规划仅接受有效全局路径")
-    parser.add_argument("--indoor-v7", action="store_true",
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--v11-f04", action="store_true",
+                          help="采用 V11 F04 接口测试版，保留 V7 低速和底盘约束，未验证实车行驶")
+    profiles.add_argument("--indoor-v7", action="store_true",
                         help="为全局规划、局部规划和底盘桥接选择室内 V7 参数，保留原启动默认值")
     parser.add_argument("--map-file", type=Path, help="加载本版save_map导出的二维YAML及配对三维PCD；RViz手动标注起点后才能导航")
     parser.add_argument("--map-2d-dir", type=Path, default=home / "neupan_maps/2d", help="建图模式保存二维PGM/YAML及配对元数据的目录")
@@ -117,6 +121,8 @@ def arguments(argv=None):
     opts.profile = NAVIGATION_PROFILE if opts.global_navigation else PROFILE
     if opts.indoor_v7:
         opts.profile = INDOOR_V7_PROFILE
+    elif opts.v11_f04:
+        opts.profile = V11_F04_PROFILE
     if not math.isfinite(opts.speed_limit) or not 0 < opts.speed_limit <= 0.18:
         parser.error("--speed-limit 必须大于0且不超过双阿克曼的0.18 m/s")
     if not math.isfinite(opts.timeout) or not 1 <= opts.timeout <= 300:

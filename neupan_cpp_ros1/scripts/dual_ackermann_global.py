@@ -18,7 +18,13 @@ def _curve_free(world,points,yaws):
     # a corridor that the actual rectangle fits. Certify the actual tangent
     # poses for rolling connectors, with dense samples and a small buffer.
     if hasattr(world, 'check_budget'): world.check_budget()
-    return all(world.clearance([float(p[0]),float(p[1]),float(yaw)])>=world.margin+.001
+    # A rolling shortcut should never cut inside the local replan buffer.
+    # Do not globally inflate the entire orientation grid for this check.
+    margin=world.margin
+    planner=getattr(world,'planner',{})
+    if planner.get('dynamic_avoidance',{}).get('adaptive_yield'):
+        margin=max(margin,planner['collision_threshold']+planner['local_avoidance']['replan_margin'])
+    return all(world.clearance([float(p[0]),float(p[1]),float(yaw)])>=margin+.001
                for p,yaw in zip(points,yaws))
 
 
@@ -110,6 +116,15 @@ def _start_curve(world,start,path,allow_arc=True):
                 if abs(math.remainder(tail_direction-start[2]-angle,2*math.pi))>math.radians(90.):continue
                 merged=_start_curve(world,[*curve[-1],start[2]+angle],tail,allow_arc=False)
                 if merged is None:continue
+                if merged is tail and getattr(world,'planner',{}).get('dynamic_avoidance',{}).get('adaptive_yield'):
+                    # The small-angle shortcut in _start_curve returns its
+                    # input. Here that input contains a NEW chord, which has
+                    # never been checked by A* or the rolling-arc certificate.
+                    step=min(world.resolution/2,world.global_options.get('path_spacing',.04))
+                    count=max(1,math.ceil(math.dist(tail[0],tail[1])/step))
+                    bridge=np.linspace(tail[0],tail[1],count+1)
+                    if not _curve_free(world,bridge,[tail_direction]*(count+1)):continue
+                    merged=[tuple(p) for p in bridge]+tail[2:]
                 result=curve+merged[1:]
                 candidates.append((_length(result),result))
     return min(candidates,key=lambda v:v[0])[1] if candidates else None

@@ -1,5 +1,0 @@
-{
-  "original": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/model/rect85x55_smoke_203330",
-  "archived": "/home/xiapilang/work/mvp_ws/src/neupan_cpp/tools/training_runs/rect85x55_4ws_v1_20261124_203330/smoke_model",
-  "reason": "Pipeline smoke test only; not the production training model"
-}

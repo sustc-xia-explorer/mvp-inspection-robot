@@ -257,6 +257,27 @@ class BringupTests(unittest.TestCase):
         self.assertEqual(self.opts().profile, b.PROFILE)
         self.assertEqual(self.opts('--global-navigation').profile, b.NAVIGATION_PROFILE)
 
+    def test_v11_interface_uses_the_v7_chassis_limits(self):
+        import yaml
+        for flags in ([], ['--global-navigation']):
+            opts = self.opts('--v11-f04', *flags)
+            self.assertEqual(opts.profile, b.V11_F04_PROFILE)
+            path = opts.package_root / opts.profile
+            cfg = yaml.safe_load(path.read_text())
+            old = yaml.safe_load((opts.package_root / b.INDOOR_V7_PROFILE).read_text())
+            sim = yaml.safe_load((opts.package_root / 'test/data/fw_mini_speed_v11_ipc_sim.yaml').read_text())
+            for key in ('ref_speed','robot'):
+                self.assertEqual(cfg[key], old[key])
+            for key in ('steering_rate','wheel_speed_limit','braking_acceleration','reaction_time',
+                        'linear_jerk','angular_jerk','command_linear_jerk','command_angular_jerk'):
+                self.assertEqual(cfg['dual_ackermann'][key],old['dual_ackermann'][key])
+            for key in ('receding','step_time','control_period','pan','adjust','dynamic_avoidance','local_avoidance'):
+                self.assertEqual(cfg[key],sim[key])
+            plan = b.commands(opts, Path('/tmp/not-created'))
+            for name in ('global','hardware'):
+                self.assertIn('config_file:='+str(path), plan[name])
+            self.assertIn('speed_limit:=0.18',plan['hardware'])
+
     def test_map_storage_paths_are_independent_of_run_logs(self):
         opts=self.opts('--global-navigation','--map-2d-dir','/tmp/floor2d','--map-3d-dir','/tmp/floor3d')
         command=b.commands(opts,Path('/tmp/logs'))['global']

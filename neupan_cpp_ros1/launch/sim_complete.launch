@@ -7,23 +7,32 @@
   <arg name="auto_goal" default="false" />
   <arg name="output" default="$(env HOME)/neupan_sim_results/rviz_corridor" />
   <arg name="rotation_clearance_topic" default="" />
-  <arg name="scan_range_min" default="0.1" />
-  <arg name="scan_range_max" default="5.0" />
+  <arg name="fastlio" default="false" />
+  <arg name="scan_range_min" default="0.05" />
+  <arg name="scan_range_max" default="10.0" />
   <!-- All command and input topics are confined to the virtual robot. -->
   <group ns="neupan_sim">
     <node pkg="neupan_cpp_ros1" type="rviz_sim.py" name="world" output="screen" required="true">
+      <param name="fastlio" value="$(arg fastlio)" />
+      <param name="pointcloud_input" value="true" />
       <param name="scenario_file" value="$(arg scenario_file)" />
       <param name="config_file" value="$(arg config_file)" />
       <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
       <param name="auto_goal" value="$(arg auto_goal)" />
       <param name="output" value="$(arg output)" />
     </node>
+    <include file="$(find neupan_cpp_ros1)/launch/sim_mid360s.launch">
+      <arg name="prefix" value="neupan_sim" />
+      <arg name="fastlio" value="$(arg fastlio)" />
+      <arg name="scan_range_min" value="$(arg scan_range_min)" />
+      <arg name="scan_range_max" value="$(arg scan_range_max)" />
+    </include>
     <node pkg="neupan_cpp_ros1" type="neupan_node" name="planner" output="screen" required="true">
       <param name="config_file" value="$(arg config_file)" />
       <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
       <param name="map_frame" value="neupan_sim/map" />
       <param name="base_frame" value="neupan_sim/base_link" />
-      <param name="lidar_frame" value="neupan_sim/laser" />
+      <param name="lidar_frame" value="neupan_sim/base_link" />
       <param name="applied_cmd_topic" value="/neupan_sim/applied_cmd_vel" />
       <param name="rotation_clearance_topic" value="$(arg rotation_clearance_topic)" />
       <param name="control_rate" value="10.0" />
@@ -33,6 +42,7 @@
       <param name="scan_range_min" value="$(arg scan_range_min)" />
       <param name="scan_range_max" value="$(arg scan_range_max)" />
       <param name="marker_z" value="0.1" />
+      <remap from="/neupan/obstacle_cloud" to="obstacle_cloud" />
       <remap from="/scan" to="scan" />
       <remap from="/initial_path" to="initial_path" />
       <remap from="/neupan_waypoints" to="waypoints" />

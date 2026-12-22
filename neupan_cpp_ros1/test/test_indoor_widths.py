@@ -23,7 +23,7 @@ class AisleFixture(unittest.TestCase):
             self.assertEqual(sides,{.53,.67})
             cart = scenes[1]['dynamic_obstacles']['objects'][0]
             self.assertAlmostEqual(.67+cart['keyframes'][0][2]-cart['radius'],.75)
-            self.assertEqual(scenes[0]['sensor']['range_max'],8.)
+            self.assertEqual(scenes[0]['sensor']['range_max'],10.)
 
     def test_full_width_reproduces_original_motion_and_map(self):
         with tempfile.TemporaryDirectory() as td:

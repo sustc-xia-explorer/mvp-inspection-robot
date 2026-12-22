@@ -7,14 +7,16 @@ import yaml
 
 PACKAGE=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(PACKAGE/'scripts'))
+import fw_mini_sim_sensor as mid
 from planar_kinematics import PlanarPlant
-from simulation_test import ray_range,clearance
+from simulation_test import clearance
 
 NEAR_EXCLUSION=0.0  # Current perception keeps valid near-body returns.
 
 class Probe:
     backend=None
     def __init__(self,config,model,out,path):
+        mid.check_pause()
         self.log=(out/'backend.log').open('w')
         self.p=subprocess.Popen([str(self.backend),str(config),str(model),'--extended-diagnostics'],
             stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=self.log,text=True,bufsize=1)
@@ -38,16 +40,8 @@ class Probe:
         self.p.stdin.close();self.p.wait(timeout=5.);self.log.close()
 
 def scan(state,scene,length,width):
-    points=[]
-    for angle in (-math.pi+np.arange(720)*math.pi/360):
-        direction=(math.cos(state[2]+angle),math.sin(state[2]+angle))
-        distance=ray_range(state[:2],direction,scene['circles'],scene['walls'],8.)
-        if math.isfinite(distance) and distance>=.02:
-            x,y=distance*math.cos(angle),distance*math.sin(angle)
-            gap=math.hypot(max(abs(x)-length/2,0.),max(abs(y)-width/2,0.))
-            if NEAR_EXCLUSION<=0. or gap>NEAR_EXCLUSION:
-                points.append([state[0]+distance*direction[0],state[1]+distance*direction[1]])
-    return points
+    _,_,_,_,xy=mid.measure(state,scene['walls'],scene['circles'])
+    return mid.to_map(state,xy).tolist()
 
 def load_field_fixture():
     values=np.fromstring((PACKAGE/'test/data/field_local_avoidance_20261205.txt').read_text(),sep=' ')
@@ -59,9 +53,9 @@ def point_world_scan(state,points,length,width):
     c,s=math.cos(state[2]),math.sin(state[2]);local=(points-state[:2])@np.array([[c,-s],[s,c]])
     gaps=np.hypot(np.maximum(abs(local[:,0])-length/2,0),np.maximum(abs(local[:,1])-width/2,0))
     radii=np.linalg.norm(local,axis=1);angle=np.arctan2(local[:,1],local[:,0])
-    bins=np.rint((angle+math.pi)/(math.pi/360)).astype(int)%720;selected={}
+    bins=np.floor((angle+math.pi)/mid.INC).astype(int)%mid.BINS;selected={}
     for i in range(len(points)):
-        if not .02<=radii[i]<=8. or (NEAR_EXCLUSION>0. and gaps[i]<=NEAR_EXCLUSION):continue
+        if not mid.SPEC['range_min']<=radii[i]<=mid.SPEC['range_max'] or (NEAR_EXCLUSION>0. and gaps[i]<=NEAR_EXCLUSION):continue
         j=bins[i]
         if j not in selected or radii[i]<radii[selected[j]]:selected[j]=i
     return points[[selected[j] for j in sorted(selected)]],float(gaps.min())
@@ -104,17 +98,21 @@ def run(case,cfg,model,root):
     corners=[(-2.,-half),(7.,-half),(7.,half),(-2.,half)]
     walls=[(*rotated(a),*rotated(b)) for a,b in zip(corners,corners[1:]+corners[:1])]
     circles=[(*rotated(q[:2]),q[2]) for q in case['circles']]
+    sensor=mid.Sensor(config)
+    if field_points is None:mid.save_metadata(out)
     probe=Probe(cfg,model,out,path);trace=[];hold=0;began=False;low_run=max_low=0.;started=time.monotonic()
     try:
         for k in range(1000):
             t=k*.1;visible=case.get('appear',-1)<=t<case.get('disappear',math.inf)
             scene=dict(circles=circles if visible else [],walls=walls)
             if field_points is None:
-                points=scan(state,scene,body['length'],body['width'])
+                frame=sensor.observe(state,walls,scene['circles'],motion)
+                probe.call(f'SCAN_AGE {frame.age}\n')
+                points=frame.points
                 true=clearance(state,scene,body['length'],body['width'])
             else:
                 points,true=point_world_scan(state,field_points,body['length'],body['width'])
-            r=probe.step(state,motion,points);v,w=r[:2]
+            r=probe.step(frame.pose if field_points is None else state,motion,points);v,w=r[:2]
             error=math.hypot(state[0]-goal[0],state[1]-goal[1]);speed=abs(motion[0])
             if speed>.025:began=True
             low_run=low_run+.1 if began and speed<.02 and error>.2 else 0.

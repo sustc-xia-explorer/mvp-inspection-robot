@@ -33,13 +33,28 @@ struct NRMPParams {
   double ro_obs = 400.0;
   double bk = 0.1;
   Vec2 control_change_weight = Vec2::Zero();  // 0 keeps the original Python objective
+  Vec2 acceleration_change_weight = Vec2::Zero();  // soft jerk cost per change in acceleration
+  double yaw_rate_weight = 0.;  // quadratic angular rate cost for dual Ackermann
+  // Soft forward arc-length budget per occupied prediction stage.
+  // Zero preserves the original decision vector and sparse matrix pattern.
+  double encounter_weight = 0.;
+  bool check_jerk_horizon = false;  // reserve all control ticks until acceleration can unwind
+  bool check_next_tick = false;  // command period shorter than the prediction grid
+  bool compact_qp = false;       // omit redundant slack lower bounds
+  bool relative_state_qp = false; // optimize pose increments about the measured pose
+  // Residual imbalance needed to refactor the ADMM system. Does not
+  // modify the absolute or relative termination tolerances. Zero uses OSQP defaults.
+  double adaptive_rho_ratio = 0.;
+  double solver_eps = 1e-5;      // OSQP absolute and relative residual tolerances
 };
 
 // Port of neupan/blocks/nrmp.py with the cvxpy problem restated as a QP for
 // OSQP. The neg()-penalty cost 0.5*ro_obs*||neg(I)||^2 is reformulated with
 // slack variables e >= max(0, -I), which is exact at the optimum.
 //
-// Decision vector z = [ s (3*(T+1)) | u (2*T) | d (T) | e (max_num*T) ].
+// Base variables are [ s (3*(T+1)) | u (2*T) | d (T) | e (max_num*T) ].
+// Optional blocks append T encounter slacks and T accelerations per
+// penalized control axis. An unmodified profile adds no extra variables.
 class NRMP {
  public:
   NRMP(const Robot& robot, const NRMPParams& params);
@@ -77,11 +92,14 @@ class NRMP {
                  std::vector<Mat>& fa_list, std::vector<Vec>& fb_list) const;
 
   // Changing params alters the Hessian; force a solver re-init on next solve.
-  void updateParams(const NRMPParams& params) {
-    p_ = params;
-    initialized_ = false;
-  }
+  void updateParams(const NRMPParams& params);
   const NRMPParams& params() const { return p_; }
+  // At stage k set a travel budget limits[k] - along.dot(initial_position).
+  // Forward speeds are nonnegative. A turn consumes the same arc length.
+  // A limit of +infinity leaves the corresponding stage unconstrained.
+  void setEncounter(const Vec2& along, const std::vector<double>& limits);
+  void clearEncounter() { limits_.clear(); }
+  bool hasEncounter() const { return !limits_.empty(); }
   void setDualSpin(bool spin) { dual_spin_ = spin; }
   bool jerkBoundaryRecovery() const { return jerk_boundary_recovery_; }
 
@@ -90,7 +108,8 @@ class NRMP {
                    const Mat3X& nom_s, const Mat3X& ref_s, const Vec& ref_us,
                    const std::vector<Mat>& fa_list,
                    const std::vector<Vec>& fb_list,
-                   const Vec2* applied_command = nullptr) const;
+                   const Vec2* applied_command = nullptr, double command_dt = 0.,
+                   const Vec2* applied_acceleration = nullptr) const;
 
  private:
   void assemble(const Mat3X& nom_s, const Mat2X& nom_u, const Mat3X& ref_s,
@@ -99,10 +118,13 @@ class NRMP {
                 const Vec2* applied_command, double command_dt,
                 const Vec2* applied_acceleration);
 
+  Vec2 along_ = Vec2::Zero();
+  std::vector<double> limits_;
   Robot robot_;
   NRMPParams p_;
   int T_, M_, nz_, nc_;
   int off_u_, off_d_, off_e_;
+  int off_a_[2]={-1,-1};
 
   Eigen::SparseMatrix<double> P_, A_;
   Vec q_, lb_, ub_;

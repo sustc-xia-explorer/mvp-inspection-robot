@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>NeuPAN · V11 F04 室内导航回放</title>
+<style>
+:root{--ink:#122843;--dim:#516984;--brand:#1263d8;--teal:#007a66;--gold:#cf6900;--paper:#fff;--line:#dce4ed;--bg:#eff3f8;--violet:#7845bd}
+*{box-sizing:border-box}body{font:14px/1.5 "Inter","Noto Sans CJK SC","Microsoft YaHei",system-ui,sans-serif;color:var(--ink);background:var(--bg);margin:0;font-variant-numeric:tabular-nums}
+header{background:#112640;color:#f7fbff}.wrap,main{width:min(1480px,96vw);margin:auto}.wrap, nav,.row,.controls,.labelrow,.toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.wrap{padding:13px 0;justify-content:space-between}.badge{background:#bcefe6;padding:4px 8px;font:700 13px monospace;color:#0d4350;border-radius:5px;letter-spacing:.08em}h1{font-size:19px;font-weight:600;margin:0}h2{margin:0;font-size:16px;font-weight:650}.wrap small{color:#bfd1e4}nav{gap:6px}nav a{display:block;text-decoration:none;color:#d5e0ef;padding:6px 11px;border-radius:6px;font-size:13px}nav .active,nav a:hover{background:#2c4665;color:white}
+main{padding:15px 0 23px}.panel{background:var(--paper);border-radius:12px;border:1px solid var(--line);overflow:hidden}.toolbar{padding:13px 15px;gap:12px;align-items:end}.toolbar label{display:grid;gap:4px;font-size:12px;color:var(--dim)}button,select,input{font:inherit;color:inherit}button,select,input[type=search]{min-height:36px;padding:6px 10px;border:1px solid #c5d1e0;border-radius:7px;background:white;color:var(--ink);font-size:14px;cursor:pointer}input[type=search]{width:154px;cursor:text}button:hover{border-color:var(--brand);color:var(--brand)}button:disabled{opacity:.4;cursor:default}.mainBtn,.mainBtn:hover{background:var(--brand);border-color:var(--brand);color:white;min-width:80px}
+:focus-visible{outline:3px solid #49abe7;outline-offset:2px}.grow{flex:1;min-width:0}select{max-width:100%;text-overflow:ellipsis}#scenario{width:100%;font:14px ui-monospace,monospace}.meta{padding:10px 2px 12px;justify-content:space-between}.dim,small{color:var(--dim)}small{font-size:12px}.meta b{font:600 15px ui-monospace,monospace;overflow-wrap:anywhere}.pill{background:#e0f3ed;color:#03654d;padding:4px 9px;border-radius:6px;font-weight:600;font-size:13px}.warn{color:#904609;background:#fff1d8}.bad{color:#af273c;background:#fde5e9}
+.grid{display:grid;gap:14px;grid-template-columns:minmax(0,1fr) 330px;align-items:start}.labelrow{justify-content:space-between}.charthead{padding:11px 15px;border-bottom:1px solid var(--line)}#state{font-size:16px;font-weight:660;color:var(--teal)}#why{font-size:13px;color:var(--dim)}#map{display:block;width:100%;height:clamp(365px,46vh,630px);background:#fbfcfe}canvas{touch-action:pan-y}#key{gap:8px 15px;font-size:12px;padding:9px 14px;border-top:1px solid var(--line)}#key label,#key span{display:inline-flex;align-items:center;gap:5px}#key i,.chip{display:inline-block;background:var(--c);width:18px;height:3px;border-radius:4px}#key i.dot{width:10px;height:10px;border-radius:50%}#key i.dash{height:0;border-top:2px dashed var(--c);background:none}input[type=checkbox]{margin:0;accent-color:var(--brand)}
+.controls{border-top:1px solid var(--line);padding:10px 14px;gap:7px}.scrub{width:100%;display:flex;align-items:center;gap:14px;margin-bottom:4px}.scrub input{flex:1;min-width:60px;margin:0;accent-color:var(--brand);cursor:pointer}.scrub b{font:600 15px monospace}#speed{min-height:36px;width:76px}.side{display:grid;gap:12px}.box{padding:14px 16px}.compact{margin:7px 0 0}.statgrid{display:grid;grid-template-columns:1fr 1fr;gap:13px 12px;margin-top:13px}.statgrid span{display:block;color:var(--dim);font-size:12px}.statgrid b{font-size:23px;line-height:1.35;font-weight:600;letter-spacing:-.035em}.statgrid small{margin-left:4px}dl{display:grid;grid-template-columns:1fr auto;gap:5px 9px;margin:10px 0 0;font-size:13px}dt{color:var(--dim)}dd{margin:0;text-align:right;font-weight:550}#detail{border-top:1px solid var(--line);padding-top:10px}.accent{color:var(--brand)}
+.chart{margin-top:12px;padding:9px 15px 8px}.chart .row{font-size:12px;gap:10px}#graph{display:block;width:100%;height:144px;cursor:crosshair}details{margin-top:12px;font-size:13px}summary{cursor:pointer;color:var(--dim)}p{margin:7px 0}.notice{margin-left:auto}#empty{color:#9c3500;font-size:13px}#empty:empty{display:none}#tip{font-size:12px;color:var(--dim)}.footer{font-size:12px;color:var(--dim);padding:12px 2px 0}
+@media(max-width:1020px){.grid{grid-template-columns:minmax(0,1fr) 284px}.toolbar{gap:7px}.toolbar .grow{min-width:260px}.controls button{padding:5px 8px}.notice{display:none}.box{padding:12px}}
+@media(max-width:840px){.grid{grid-template-columns:1fr}.side{grid-template-columns:1fr 1fr}.side>div:first-child{grid-column:span 2}.statgrid{grid-template-columns:repeat(4,1fr)}.wrap{gap:8px}.wrap small{display:none}#map{height:385px}.toolbar .grow{order:6;min-width:100%}.toolbar label{flex:1 1 120px}input[type=search]{width:100%}}
+@media(max-width:560px){.wrap,main{width:96vw}.meta{gap:6px}.wrap h1{font-size:16px}nav{gap:0}nav a{padding:4px 6px;font-size:12px}.toolbar,.controls,.chart,.charthead{padding:10px}#map{height:310px}.side{grid-template-columns:1fr}.side>div:first-child{grid-column:auto}.statgrid{grid-template-columns:1fr 1fr}.chart small{display:none}.meta b{font-size:13px}#scenario{font-size:13px}#key{gap:7px 10px}.charthead .row{gap:6px}.scrub{gap:6px}.scrub b{font-size:13px}#tip{display:none}}
+#key [hidden],[hidden]{display:none!important}
+#comparison{font-size:13px;padding:7px 14px;background:#faf4fa;color:#763452}
+#chartMode{font-size:12px;min-height:30px;padding:4px 7px}
+@media(max-width:600px){#key{gap:7px 9px}#graph{height:162px}}
+</style>
+<header><div class="wrap"><div class="row"><span class="badge">NEUPAN</span><h1>V11 F04 室内导航回放</h1><small>离线仿真 · 10 Hz</small></div><nav id="pages" aria-label="数据集"></nav></div></header>
+<main id="dashboard">
+<section class="panel toolbar">
+<label>运行记录<select id="device"></select></label>
+<label>测试集<select id="suite"></select></label>
+<label>快速筛选<input type="search" id="find" placeholder="如 reversal、800"></label>
+<label class="grow"><span id="count">场景</span><select id="scenario"></select></label>
+<div class="row"><button id="prev" aria-label="上一场">上一个</button><button id="next" aria-label="下一场">下一个</button></div>
+<span id="empty" role="status"></span></section>
+<div class="row meta"><div class="row"><b id="name"></b><span class="pill" id="result"></span></div><small id="note"></small></div>
+<div class="grid">
+<section>
+<div class="panel" id="stage">
+<div class="labelrow charthead"><div class="row"><span id="state"></span><span id="why"></span></div><button id="zoom">全图</button></div>
+<canvas id="map" aria-label="车体、实测轨迹、全局路线、动态目标与预测轨迹俯视图"></canvas>
+<div class="row" id="key">
+<span><i style="--c:#1263d8"></i>已行驶</span><span><i style="--c:#84b8ed"></i>全程轨迹</span>
+<label><input type="checkbox" id="route" checked><i class="dash" style="--c:#40536a"></i>全局路线</label>
+<label><input type="checkbox" id="plan" checked><i style="--c:#008469"></i>优化预测</label>
+<label><input type="checkbox" id="ref"><i class="dash" style="--c:#14879b"></i>参考</label>
+<span><i class="dot" style="--c:#5a6b7c"></i>静态障碍</span>
+<span><i class="dot" style="--c:#dc7300"></i>行人真值</span>
+<label><input type="checkbox" id="track" checked><i style="--c:#7845bd"></i>感知速度</label>
+<label id="beforeKey"><input type="checkbox" id="before"><i class="dash" style="--c:#ac3b6b"></i>叠加原 F04</label>
+<label><input type="checkbox" id="points"><i class="dot" style="--c:#ac3878"></i>NRMP 点</label></div>
+<div id="comparison" hidden></div>
+<div class="controls"><div class="scrub"><b id="time"></b><input id="clock" type="range" step="1" min="0" max="1" value="0" aria-label="仿真时间"><small id="end"></small></div>
+<button class="mainBtn" id="play">▶ 播放</button><select id="speed" aria-label="倍速"><option value="0.25">0.25×</option><option value="0.5">0.5×</option><option value="1" selected>1×</option><option value="2">2×</option><option value="4">4×</option><option value="8">8×</option></select>
+<button id="start">起点</button><button id="near">最近时刻</button><button id="stop">停车</button><button id="resume">清空</button>
+<small class="notice">空格播放 · ← → 逐帧</small></div>
+</div>
+<div class="panel chart"><div class="labelrow">
+<div class="row"><select id="chartMode" aria-label="图表类型"><option value="speed">运动曲线</option><option value="time">规划用时</option><option value="smooth">加速度与 jerk</option></select>
+<div class="row" id="speedKey"><i class="chip" style="--c:#1263d8"></i>实际速度 m/s<i class="chip" style="--c:#718399"></i>指令<i class="chip" style="--c:#c96510"></i>净距 m</div>
+<div class="row" id="timeKey" hidden><i class="chip" style="--c:#1263d8"></i>整帧 ms<i class="chip" style="--c:#008469"></i>DUNE<i class="chip" style="--c:#c96510"></i>NRMP<i class="chip" style="--c:#7845bd"></i>OSQP</div></div>
+<div class="row" id="smoothKey" hidden><span id="smoothType"></span>
+<i class="chip" style="--c:#1263d8"></i><span id="frameJerk"></span>
+<i class="chip" style="--c:#c96510"></i><span id="frameAccel"></span>
+<button id="jumpPeak">jerk 峰值</button></div>
+<small>浅橙为真值占道 · 点击图表定位</small></div><canvas id="graph" aria-label="运动曲线、平滑性或规划耗时"></canvas></div>
+</section>
+<aside class="side">
+<div class="panel box"><div class="labelrow"><h2>当前帧</h2><small id="tick"></small></div>
+<div class="statgrid"><div><span>实际速度</span><b class="accent" id="v"></b><small>m/s</small></div><div><span>足迹净距</span><b id="gap"></b><small>cm</small></div><div><span>指令速度</span><b id="cmd"></b><small>m/s</small></div><div><span>角速度</span><b id="w"></b><small>rad/s</small></div></div>
+<dl id="detail"><dt>航向角</dt><dd id="yaw"></dd><dt id="occupykey"></dt><dd id="occupied"></dd><dt>跟踪 / 遮挡外推 / 起动迹象</dt><dd id="obs"></dd></dl>
+<dl id="plant" hidden><dt>底盘阶段 · 回算</dt><dd id="executing"></dd><dt>已执行目标 m/s</dt><dd id="target"></dd></dl></div>
+<div class="panel box"><div class="labelrow"><h2>规划用时</h2><small>ms · 每帧</small></div><dl>
+<dt>DUNE</dt><dd id="dune"></dd><dt>NRMP</dt><dd id="nrmp"></dd><dt>其中 OSQP</dt><dd id="osqp"></dd><dt>规划整帧</dt><dd class="accent" id="ms"></dd><dt>求解状态</dt><dd id="qp"></dd></dl>
+<dl id="wall" hidden><dt>实钟间隔</dt><dd id="wallPeriod"></dd><dt>上拍整轮工作</dt><dd id="wallWork"></dd><dt>本拍进程调用</dt><dd id="wallCall"></dd></dl></div>
+<div class="panel box"><div class="labelrow"><h2>整场结果</h2><small id="code"></small></div>
+<dl id="summary"></dl><p id="tip"></p></div>
+</aside></div>
+<details class="panel box"><summary>读图、数据来源与判定方法</summary>
+<p>“叠加原 F04”仅叠加旧版车体中心的完整历史路径。橙色行人和速度箭头仍来自当前记录。两次运行的到达时刻、主动侧让触发时刻可能不同。可在运行记录中切换到原 F04 单独播放。</p>
+<p>蓝色实线来自后端闭环记录的车体中心，浅蓝显示整场轨迹，播放前也能看完整路径。虚线为全局路径。绿色曲线是当前 NRMP 优化轨迹，青色虚线是当帧参考。灰色为固定物，橙色为场景行人真值，淡橙细线是行人的真实移动路径。紫色箭头按感知速度外推 1 秒，紫色虚线环表示短时丢失。棕色虚线表示仍在确认的起动迹象。箭头延长的点线表示按加速假设多走的距离。场景真值只用于评测。每个数据集页面独立离线加载。</p>
+<p>车辆为 0.495 m × 0.36 m 矩形。静态行驶记录使用控制周期末的位姿和净距，整场最小净距另计 50 Hz 子步。动态记录位姿为周期起点，净距为该周期子步最小值。有限执行器组显示下发前反馈，理想组使用本周期执行量。速度专项多行人的位置按记录的轨迹和触发时刻恢复，并核对首个行人。静态中的保护停车应原地保持。</p>
+<p>“底盘阶段 · 回算”由原虚拟执行器按记录指令在 50 Hz 重新积分。已执行目标是产生当前反馈的输入，因排队和采样与当前指令相隔两拍。状态栏描述规划决策，侧栏描述执行器反馈，两者可能不同。实钟页面另显示相邻调用间隔、上一拍整轮工作和当前进程调用耗时。</p>
+<p>标注“回算”的通道状态和恢复用时由行人真值和车辆位姿推算，单独统计。沿原路线从车尾至车心前 3 m，行人中心距离中线不大于半车宽加行人半径和 10 cm 时记为占用。车辆已绕过行人也会使通道清空。</p>
+<p>动态严格通过要求到达、净距 ≥10 cm、QP 无失败。静态原严格判据含 10 cm 有效偏差和 0.22 m/s³ 平面 jerk RMS，导航到达与严格结果分别显示。原版 F04 无新增预测遥测。恢复时间从真值占道结束到速度 ≥0.05 m/s 且航向误差 ≤10°，0 表示当时已满足。规划用时包含各 PAN 轮次，OSQP 已计入 NRMP。全部结果来自仿真，不代表实车运行。</p>
+</details>
+<div class="footer">FW-mini · V11 F04 · 15 步 × 0.15 s · 2026-12-21 试验批次</div>
+</main>
+<script>
+'use strict';
+const meta=__META__, DB=[__TRIALS__];
+const $=id=>document.getElementById(id), put=(id,v)=>{$(id).textContent=v};
+const value=(a,k)=>a[k]/1000, fmt=(n,p=2)=>n.toFixed(p), first=xs=>xs[0], last=xs=>xs[xs.length-1];
+const phaseName={forward_tracking:'沿路跟踪',nrmp_waiting:'等待通行',nrmp_observing:'减速观察',nrmp_passing:'侧向通过',nrmp_recovering:'恢复行驶',center_spin:'原地转向',tracking:'跟踪',forward:'前进',brake_before_turn:'转向前制动',brake_after_turn:'转向后制动',await_rotation_clearance:'等待旋转净空',unlogged:'历史记录'};
+const whyName={clear:'路径畅通',occupied_gap:'通道被占',occluded_track:'遮挡中 · 保持让行',crossing:'横穿冲突',paused_crossing:'横穿目标短暂停留',oncoming:'对向相遇',stationary_in_lane:'线路内有静止目标',none:'',waiting:'等待中'};
+const devices=[...new Set(DB.map(d=>d.device))], params=new URLSearchParams(location.hash.substring(1));
+const earlier=new Map(DB.filter(d=>d.device.startsWith('F04')).map(d=>[d.device+'/'+d.suite+'/'+d.name,d]));
+let before=null;
+document.title=meta.title+' · NeuPAN V11 F04';
+const indexLink=document.createElement('a');
+indexLink.href='index.html';indexLink.textContent='验证总览';$('pages').appendChild(indexLink);
+for (const [key,s] of Object.entries(meta.pages)){
+ const link=document.createElement('a');link.href=key+'.html';link.textContent=s;
+ if(key===meta.bundle)link.className='active';$('pages').appendChild(link);
+}
+function opts(id, values, names, selected){
+ const sel=$(id);sel.replaceChildren();
+ values.forEach((v,i)=>sel.add(new Option(names[i],v)));
+ if(values.includes(selected))sel.value=selected;
+}
+let cur, seq, ix=0, detail=null, filtered=[], request=0, playing=false, pos=0, full=false, lastTime=0;
+let extent=0, nearest=0, stops=[], exits=[], graphRange=[], mapBounds;
+const deviceLabel=x=>x==='F04'?'原版 F04 · 本机':x==='F04-IPC'?'原版 F04 · 工控机':x+' · 新版';
+opts('device',devices,devices.map(deviceLabel),params.get('d')||'工控机');
+function suites(wanted){
+ const all=DB.filter(d=>d.device===$('device').value);
+ const suites=[...new Set(all.map(x=>x.suite))];
+ opts('suite',suites,suites.map(v=>meta.groups[v]+' · '+all.filter(x=>x.suite===v).length),wanted);
+}
+function filter(name,force=false){
+ const q=$('find').value.trim().toLowerCase().split(/\s+/);
+ const all=DB.filter(d=>d.suite===$('suite').value && d.device===$('device').value);
+ filtered=all.filter(d=>q.every(t=>d.name.toLowerCase().includes(t)));
+ if(!filtered.length && force){$('find').value='';filtered=all}
+ put('count','场景 · '+filtered.length+' / '+all.length);
+ put('empty',filtered.length?'':'没有匹配项，仍显示上次记录');
+ for(const id of ['scenario','prev','next'])$(id).disabled=!filtered.length;
+ opts('scenario',filtered.map(d=>d.name),filtered.map(d=>(d.collision?'碰撞 · ':!d.hold&&!d.arrived?'未到达 · ':'')+d.name),name);
+ if(filtered.length)selectCurrent();
+ else pause();
+}
+function summary(pairs){
+ const dl=$('summary');dl.replaceChildren();
+ for(const [l,v] of pairs){
+  const a=document.createElement('dt'),b=document.createElement('dd');
+  a.textContent=l;b.textContent=v;dl.append(a,b);
+ }
+}
+function pause(){playing=false;cancelAnimationFrame(request);put('play','▶ 播放')}
+function changeScene(delta){
+ let i=$('scenario').selectedIndex;
+ if(!filtered.length)return;
+ $('scenario').selectedIndex=(i+delta+filtered.length)%filtered.length;
+ selectCurrent();
+}
+function selectCurrent(){
+ pause();cur=filtered[$('scenario').selectedIndex];const d=cur;
+ seq=d.seq;ix=0;pos=0;detail=null;extent=0;nearest=d.nearest;stops=d.stops;exits=[];
+ const st=d.suite==='static';
+ for(let i=0;i<seq.length;++i){
+  const a=seq[i], b=seq[i-1];
+  extent=Math.max(extent,Math.hypot(a[0]-seq[0][0],a[1]-seq[0][1]));
+  if(b&&a[14]===0&&b[14]===1)exits.push(i);
+ }
+ $('clock').max=seq.length-1;$('clock').value=0;
+ $('stop').disabled=!stops.length;$('resume').disabled=!exits.length;
+ put('stop',stops.length>1?'停车 ×'+stops.length:'停车');
+ put('resume',exits.length>1?'清空 ×'+exits.length:'清空');
+ put('near',st?'最近采样':'最近时刻');
+ put('end',fmt(lastIndex()/10,1)+' s');put('name',d.name);
+ let status=d.collision?'发生碰撞':d.hold?(d.passed?'保护正常':'保护异常'):!d.arrived?'未到达':d.passed?'到达 · 严格通过':'到达 · 严格未过';
+ $('result').className='pill'+(d.passed?'':d.arrived&&!d.collision?' warn':' bad');put('result',status);
+ put('note',deviceLabel(d.device)+'  /  '+meta.groups[d.suite]+'  /  '+(st?'50 Hz 有限底盘':d.suite.includes('lag')?'激光 200 ms · 指令排队 100 ms':'激光 200 ms · 理想执行'));
+ put('code',d.seed==null?'静态':'种子 '+d.seed+(d.advance==null?'':' · 行人提前 '+fmt(d.advance,3)+' s'));
+ const rows=[[d.hold?'保持时长':d.arrived?'到达时间':'结束时间',fmt(d.total,1)+' s'],['最小净距',fmt(d.gap*100,2)+' cm'],['峰值速度',fmt(d.fastest,3)+' m/s']];
+ if(d.err!=null) rows.push([st?'最大有效偏差':'最大横向偏移',fmt(d.err*100,2)+' cm']);
+ rows.push([st?'平面 jerk RMS':'纵向 jerk RMS',fmt(d.jerk,3)+' m/s³'],['最长非计划低速',fmt(d.stall,1)+' s'],['QP 失败',d.qp+' 帧']);
+ if(d.rec.length)rows.push([d.derived?'回算恢复用时':'恢复用时',d.rec.map(t=>t==null?'未恢复':fmt(t,1)+' s').join(' / ')]);
+ summary(rows);
+ put('tip',d.hold?'此项应保持静止。':st&&d.jerk>.22?'原静态 jerk 限值为 0.22 m/s³，本条超限。':d.collision?'该次仿真在发生碰撞时终止。':'');
+ const prior=d.device==='工控机'&&st&&devices.includes('F04-IPC')?'F04-IPC':'F04';
+ before=d.device.startsWith('F04')?null:earlier.get(prior+'/'+d.suite+'/'+d.name);
+ $('wall').hidden=!d.wall;
+ $('plant').hidden=!d.wheel;
+ $('beforeKey').hidden=!before;
+ mapBounds=bounds(d);
+ saveView();
+ for(const id of ['plan','ref','track','points'])$(id).disabled=!d.layers;
+ draw();
+ if(d.layers)requestAnimationFrame(()=>{if(cur===d)unpack(d)});
+}
+function saveView(){
+ const hash=new URLSearchParams({d:cur.device,s:cur.suite,n:cur.name});
+ if(before&&$('before').checked)hash.set('compare','1');
+ if(ix>0)hash.set('t',String(ix/10));
+ try{history.replaceState(null,'','#'+hash.toString())}catch(e){}
+}
+async function unpack(d){
+ try{
+  const bytes=Uint8Array.from(atob(d.layers),c=>c.charCodeAt(0));
+  const reader=new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
+  const data=await new Response(reader).json();
+  if(d!==cur)return;
+  if(data.length!==d.seq.length)throw new Error('记录帧数不一致');
+  detail=data;draw();
+ }catch(e){if(d===cur)put('tip','附加预测图层未载入。可继续查看实际轨迹。'+e.message)}
+}
+function lastIndex(){return seq.length-1}
+function canvas(id){
+ const el=$(id), c=el.getContext('2d'), w=el.clientWidth,h=el.clientHeight, r=window.devicePixelRatio||1;
+ if(el.width!==Math.round(w*r)||el.height!==Math.round(h*r)){el.width=Math.round(w*r);el.height=Math.round(h*r)}
+ c.setTransform(r,0,0,r,0,0);c.clearRect(0,0,w,h);
+ c.lineCap='round';c.lineJoin='round';return {c,w,h};
+}
+function bounds(d){
+ let pts=[...d.seq,...d.path,...d.newPath];
+ if(before&&$('before').checked)pts.push(...before.seq);
+ if(full)for(const p of d.walls)pts.push(p,p.slice(2));
+ for(const p of d.seq)for(const [i,a] of p[16].entries())if(full||!d.actors[i][1])pts.push(a);
+ if(full)pts.push(...d.fixed);
+ const xs=pts.map(a=>a[0]),ys=pts.map(a=>a[1]);
+ const l=Math.min(...xs),r=Math.max(...xs),b=Math.min(...ys),t=Math.max(...ys);
+ return [(l+r)/2,(b+t)/2,Math.max(2400,r-l+(full?580:1770)),Math.max(2200,t-b+(full?560:1500))];
+}
+function plot(){
+ const {c,w,h}=canvas('map'),[cx,cy,ww,hh]=mapBounds;
+ const k=Math.min((w-30)/ww,(h-28)/hh), sc=1000*k;
+ const X=x=>w/2+(x-cx)*k, Y=y=>h/2-(y-cy)*k;
+ const d=cur, row=seq[ix], path=d.swap!=null&&ix/10>=d.swap&&d.newPath.length?d.newPath:d.path;
+ const poly=(pts,color,width,dash=[],end=pts.length)=>{
+   if(!end)return;
+   c.beginPath();c.moveTo(X(pts[0][0]),Y(pts[0][1]));
+   for(let i=1;i<end;i++)c.lineTo(X(pts[i][0]),Y(pts[i][1]));
+   c.strokeStyle=color;c.lineWidth=width;c.setLineDash(dash);c.stroke();c.setLineDash([]);
+ };
+ const circle=(p,r,fill,edge='',line=1.3)=>{
+  c.beginPath();c.arc(X(p[0]),Y(p[1]),r,0,2*Math.PI);
+  if(fill){c.fillStyle=fill;c.fill()}
+  if(edge){c.strokeStyle=edge;c.lineWidth=line;c.stroke()}
+ };
+ const step=sc>155?500:sc<43?2000:1000;
+ c.strokeStyle='#e1e9f2';c.lineWidth=1;c.beginPath();
+ for(let x=Math.floor((cx-w/(2*k))/step)*step;X(x)<w;x+=step){c.moveTo(X(x),0);c.lineTo(X(x),h)}
+ for(let y=Math.floor((cy-h/(2*k))/step)*step;Y(y)>0;y+=step){c.moveTo(0,Y(y));c.lineTo(w,Y(y))}
+ c.stroke();
+ for(const rec of d.rects){c.beginPath();for(const a of rec)c.lineTo(X(a[0]),Y(a[1]));c.closePath();c.fillStyle='#93a4b6';c.fill()}
+ for(const a of d.walls)poly([a,a.slice(2)],'#7b8da2',d.rects.length?1.6:4);
+ for(const a of d.fixed)circle(a,a[2]*k,'#637486','#42556a');
+ d.actors.forEach(([radius,fixed],i)=>{
+  if(!fixed)poly(seq.map(p=>p[16][i]),'#e8a655',1.65,[3,4]);
+  else circle(row[16][i],radius*k,'#637486','#42556a');
+ });
+ // Draw the complete measured trace first, even at t=0. Use wider strokes
+ // than the global route, so identical straight lines stay distinguishable.
+ poly(seq,'#ffffff',7);
+ poly(seq,'#84b8ed',5.5);
+ poly(seq,'#1263d8',5.5,[],ix+1);
+ if($('route').checked)poly(path,'#40536a',1.65,[7,6]);
+ if(before&&$('before').checked){
+  poly(before.seq,'#ac3b6b',2.6,[4,5]);
+  circle(last(before.seq),7,null,'#ac3b6b',2.4);
+ }
+ if(d.swap!=null && d.newPath.length&&ix/10>=d.swap&&$('route').checked)poly(d.path,'#8293a7',1.3,[2,6]);
+ circle(first(seq),4.6,'white','#1263d8',2);
+ circle(last(path),8,'#f7fffa','#008469',2.3);circle(last(path),3,'#008469');
+ if(detail){
+  const [pred,ref,pts]=detail[ix];
+  if($('ref').checked)poly(ref,'#14879b',2.5,[4,4]);
+  if($('plan').checked&&pred.length){
+   poly(pred,'#008469',2.6);pred.forEach((p,i)=>{if(i%3===0)circle(p,2.4,'#008469','#f5fffe',.7)});
+  }
+  if($('points').checked)for(const p of pts)circle(p,2.8,'#ac3878','white',.8);
+ }
+ d.actors.forEach(([radius,fixed],i)=>{
+  if(fixed)return;
+  const p=row[16][i];circle(p,radius*k,'#dc7300','#a94405');
+  circle(p,Math.min(3,radius*k*.28),'#ffda9d');
+ });
+ if(detail&&$('track').checked)for(const tr of detail[ix][3]){
+  const [x,y,r,vx,vy,kind,gx=0,gy=0]=tr;
+  const col=kind===2?'#925000':kind===1?'#985ba3':'#7845bd';
+  c.setLineDash(kind?[3,3]:[]);circle(tr,r*k+2,null,col,1.6);c.setLineDash([]);
+  if(Math.hypot(gx,gy)>10)poly([[x+vx,y+vy],[x+vx+gx,y+vy+gy]],col,2,[2,4]);
+  if(Math.hypot(vx,vy)<10)continue;
+  const end=[x+vx,y+vy];poly([tr,end],col,2.4,kind?[4,3]:[]);
+  c.save();c.translate(X(end[0]),Y(end[1]));c.rotate(-Math.atan2(vy,vx));
+  c.fillStyle=col;c.beginPath();c.moveTo(2,0);c.lineTo(-8,-4);c.lineTo(-8,4);c.closePath();c.fill();c.restore();
+ }
+ c.save();c.translate(X(row[0]),Y(row[1]));c.rotate(-row[2]/1000);
+ const l=d.length*sc,b=d.width*sc;
+ c.fillStyle=d.collision&&ix===lastIndex()?'#bd1938':'#145bc0';c.strokeStyle='#fff';c.lineWidth=1.8;
+ c.beginPath();c.rect(-l*.5,-b*.5,l,b);c.fill();c.stroke();
+ c.fillStyle='#13365b';for(const u of [-1,1])for(const v of [-1,1])c.fillRect(u*l*.32-l*.1,v*b*.45-b*.075,.2*l,b*.15);
+ c.lineWidth=Math.max(1.5,l*.07);c.beginPath();c.moveTo(-.22*l,0);c.lineTo(.21*l,0);c.moveTo(.05*l,-.18*b);c.lineTo(.21*l,0);c.lineTo(.05*l,.18*b);c.stroke();c.restore();
+ // A stalled trace can be entirely under the physical vehicle. Preserve
+ // its scale in the main view and magnify only the measured samples here.
+ if(!cur.hold&&extent>0&&extent<cur.length*500){
+  const left=w-182,top=12;
+  c.fillStyle='#fff';c.fillRect(left,top,170,106);
+  c.strokeStyle='#b0c6d9';c.lineWidth=1;c.strokeRect(left,top,170,106);
+  c.font='12px system-ui';c.fillStyle='#324e68';
+  c.fillText('轨迹放大 · 最大位移 '+fmt(extent/10,1)+' cm',left+7,top+17);
+  const minX=Math.min(...seq.map(a=>a[0])),minY=Math.min(...seq.map(a=>a[1]));
+  const dx=Math.max(...seq.map(a=>a[0]))-minX,dy=Math.max(...seq.map(a=>a[1]))-minY;
+  const scale=Math.min(134/Math.max(1,dx),53/Math.max(1,dy));
+  for(const [n,col] of [[seq.length,'#84b8ed'],[ix+1,'#1263d8']]){
+   c.beginPath();c.lineWidth=4;c.strokeStyle=col;
+   for(let j=0;j<n;j++)c.lineTo(left+85+(seq[j][0]-minX-dx/2)*scale,top+64-(seq[j][1]-minY-dy/2)*scale);
+   c.stroke();
+  }
+ }
+ const bar=k*step;
+ c.fillStyle='rgba(255,255,255,.88)';c.fillRect(8,h-32,bar+55,26);
+ c.fillStyle='#425973';c.font='12px system-ui';c.fillText((step/1000)+' m',bar+22,h-14);
+ c.strokeStyle='#425973';c.lineWidth=1.6;c.beginPath();c.moveTo(15,h-22);c.lineTo(15,h-16);c.lineTo(15+bar,h-16);c.lineTo(15+bar,h-22);c.stroke();
+}
+function chart(){
+ const {c,w,h}=canvas('graph');
+ const lo=34,hi=w-19,base=h-24,top=13,n=Math.max(lastIndex(),1);
+ const gapMax=Math.max(1,Math.ceil(Math.max(...seq.map(r=>r[6]))/1000));
+ const timing=$('chartMode').value==='time',smooth=$('chartMode').value==='smooth';
+ $('speedKey').hidden=timing||smooth;$('timeKey').hidden=!timing;$('smoothKey').hidden=!smooth;
+ if(smooth){
+   const active=k=>seq[ix][k]==null?'—':fmt(value(seq[ix],k),3);
+   put('smoothType',cur.suite==='static'?'平面模长':'纵向绝对值');
+   put('frameJerk','jerk '+active(23)+' m/s³');put('frameAccel','加速度 '+active(24)+' m/s²');
+ }
+ const msMax=Math.max(5,5*Math.ceil(Math.max(...seq.map(r=>r[7]))/500));
+ const smoothMax=smooth?Math.max(1,Math.ceil(Math.max(...seq.map(r=>Math.max(r[23],r[24])))/1000)):1;
+ const scaled=(r,key)=>timing?r[key]/100/msMax:smooth?value(r,key)/smoothMax:value(r,key)/(key===6?gapMax:1);
+ const X=i=>lo+(hi-lo)*i/n,Y=x=>base-(base-top)*Math.min(1,Math.max(0,x));
+ graphRange=[lo,hi];c.font='11px system-ui';c.fillStyle='#fff1de';
+ for(let i=0;i<seq.length;i++)if(seq[i][14]===1)c.fillRect(X(i),top,X(i+1)-X(i)+.4,base-top);
+ c.lineWidth=1;c.strokeStyle='#dde5ef';
+ for(const q of [0,.5,1]){
+  c.fillStyle='#60778d';c.fillText(timing?String(q*msMax):smooth?String(q*smoothMax):q.toFixed(1),5,Y(q)+3);c.beginPath();c.moveTo(lo,Y(q));c.lineTo(hi,Y(q));c.stroke();
+  if(!timing&&!smooth&&gapMax>1){c.fillStyle='#a64c05';c.fillText(String(q*gapMax),hi+3,Y(q)+3)}
+ }
+ for(let j=0;j<=4;j++){const i=Math.round(n*j/4);c.fillStyle='#60778d';c.textAlign='center';c.fillText(fmt(i*.1,1)+'s',X(i),h-6)}
+ c.textAlign='left';
+ const curves=timing?[[7,'#1263d8',2],[8,'#008469',1.5],[9,'#c96510',1.7],[10,'#7845bd',1.2]]:
+                    smooth?[[24,'#c96510',1.7],[23,'#1263d8',2]]:
+                     [[6,'#c96510',1.8],[5,'#718399',1.5],[3,'#1263d8',2.3]];
+ for(const [key,color,line] of curves){
+  c.strokeStyle=color;c.lineWidth=line;c.beginPath();if(key===5||key===10)c.setLineDash([4,3]);
+  seq.forEach((r,i)=>{if(r[key]!=null)c.lineTo(X(i),Y(scaled(r,key)))});c.stroke();c.setLineDash([]);
+ }
+ c.strokeStyle='#233e5d';c.lineWidth=1.3;c.beginPath();c.moveTo(X(ix),top-5);c.lineTo(X(ix),base);c.stroke();
+ const focus=timing?7:smooth?23:3;
+ if(seq[ix][focus]!=null){
+  c.beginPath();c.arc(X(ix),Y(scaled(seq[ix],focus)),4.2,0,2*Math.PI);c.fillStyle='#1263d8';c.fill();c.strokeStyle='white';c.stroke();
+ }
+}
+function draw(){
+ if(!cur)return;
+ const r=seq[ix],p=cur.phases[r[11]],q=cur.reasons[r[12]];
+ $('clock').value=ix;put('time',fmt(ix/10,1)+' s');
+ put('tick',(ix+1)+' / '+seq.length);put('v',fmt(value(r,3),3));put('gap',fmt(r[6]/10,1));
+ $('gap').style.color=r[6]<100?'#b2243f':'';
+ put('cmd',fmt(value(r,5),3));put('w',fmt(value(r,4),2));
+ put('yaw',fmt(Math.atan2(Math.sin(value(r,2)),Math.cos(value(r,2)))*180/Math.PI,1)+'°');
+ put('occupykey',r[22]!=null?'有效跟踪偏差':cur.derived?'通道占用 · 回算':'真值通道状态');
+ put('occupied',r[22]!=null?fmt(r[22]/10,1)+' cm':r[14]<0?'未记录':r[14]?'占用':'清空');
+ const tracks=detail&&detail[ix][3];put('obs',tracks?[0,1,2].map(k=>tracks.filter(t=>t[5]===k).length).join(' / '):cur.layers?'载入中':'未记录');
+ for(const [i,id] of ['ms','dune','nrmp','osqp'].entries())put(id,fmt(r[7+i]/100));
+ put('qp',r[13]===1?'已解':r[13]===-1?'无 QP':'状态 '+r[13]);
+ if(cur.wall){
+  ['wallPeriod','wallWork','wallCall'].forEach((id,k)=>put(id,cur.wall[ix][k]==null?'—':fmt(cur.wall[ix][k],3)));
+ }
+ const final=ix===lastIndex();
+ $('comparison').hidden=!(before&&$('before').checked);
+ if(!$('comparison').hidden){
+  const old=before.hold?'保护停车':before.collision?'碰撞':before.arrived?'到达':'未到达';
+  put('comparison',deviceLabel(before.device)+' · '+old+' · '+fmt(before.total,1)+' s · 最小净距 '+fmt(before.gap*100,2)+' cm · 最长非计划低速 '+fmt(before.stall,1)+' s · 仅叠加历史路线');
+ }
+ let state=phaseName[p]||p,why=whyName[q]||q;
+ if(cur.wheel){
+  const [kind,target]=cur.wheel[ix];
+  put('executing',meta.wheel[kind]);put('target',fmt(target/1000,3));
+  if(kind>=2)why+=' · 底盘'+meta.wheel[kind]+'（回算）';
+ }
+ if(cur.hold){state='保护停车';why=cur.name==='unknown_rear_hold'?'后方覆盖未知':'原地转向净空不足'}
+ else if(cur.collision&&final){state='碰撞';why='本次仿真终止'}
+ else if(r[19]&&cur.arrived&&final){state='已到达';why='终点停车'}
+ else if(r[17]){state='紧急停车';why='独立保护'}
+ else if(r[20]){state='车轮对齐';why='有限转向速率'}
+ else if(p==='await_rotation_clearance')why='等待旋转覆盖';
+ else if(p==='center_spin')why='朝向调整';
+ else if(p==='unlogged'&&Math.abs(r[3])<10&&ix>10&&!r[19])state=r[15]?'等待':'低速或停止';
+ if(r[18]!==0)why+=' · 参考偏置 '+fmt(r[18]/10,1)+' cm';
+ put('state',state);put('why',why);plot();chart();
+}
+function seek(i){
+ pos=ix=Math.min(lastIndex(),Math.max(0,Math.round(i)));draw();
+}
+function jump(locs){pause();if(locs.length)seek(locs.find(i=>i>ix)??first(locs))}
+function tick(now){
+ if(!playing)return;
+ pos+=Math.max(0,now-lastTime)*Number($('speed').value)/100;lastTime=Math.max(now,lastTime);
+ const t=Math.max(0,Math.min(lastIndex(),Math.floor(pos)));
+ if(t!==ix){ix=t;draw()}
+ if(ix===lastIndex())pause();else request=requestAnimationFrame(tick);
+}
+function toggle(){
+ if(playing){pause();return}
+ if(ix===lastIndex())seek(0);
+ playing=true;pos=ix;lastTime=performance.now();put('play','Ⅱ 暂停');request=requestAnimationFrame(tick);
+}
+$('device').onchange=()=>{suites(cur.suite);filter(cur.name,true)};
+$('suite').onchange=()=>filter(cur.name,true);
+$('find').oninput=()=>filter(cur.name);
+$('scenario').onchange=selectCurrent;
+$('prev').onclick=()=>changeScene(-1);$('next').onclick=()=>changeScene(1);
+$('play').onclick=toggle;
+$('clock').oninput=e=>{pause();seek(+e.target.value)};
+$('near').onclick=()=>{pause();seek(nearest)};$('start').onclick=()=>{pause();seek(0)};
+$('jumpPeak').onclick=()=>{pause();seek(cur.peakJerk)};
+$('stop').onclick=()=>jump(stops);$('resume').onclick=()=>jump(exits);
+$('zoom').onclick=()=>{full=!full;put('zoom',full?'聚焦轨迹':'全图');mapBounds=bounds(cur);draw()};
+$('graph').onclick=e=>{pause();seek((e.offsetX-graphRange[0])/(graphRange[1]-graphRange[0])*lastIndex())};
+for(const check of document.querySelectorAll('input[type=checkbox]'))check.onchange=draw;
+$('before').onchange=()=>{mapBounds=bounds(cur);draw();saveView()};
+$('clock').addEventListener('change',saveView);
+$('chartMode').onchange=chart;
+window.addEventListener('keydown',e=>{
+ if(['INPUT','SELECT','BUTTON','SUMMARY'].includes(e.target.tagName))return;
+ if(e.code==='Space'){e.preventDefault();toggle()}
+ if(e.code==='ArrowLeft'||e.code==='ArrowRight'){e.preventDefault();pause();seek(ix+(e.code==='ArrowLeft'?-1:1))}
+});
+window.addEventListener('resize',draw);
+$('before').checked=params.get('compare')==='1';
+suites(params.get('s'));filter(params.get('n')||'V5_pass_gap1500_s07',true);
+const startTime=Number(params.get('t'));
+if(startTime>0&&Number.isFinite(startTime))seek(Math.round(10*startTime));
+saveView();
+</script>
+</html>

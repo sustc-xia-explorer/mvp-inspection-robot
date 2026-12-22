@@ -26,9 +26,13 @@ def stop(child):
 def main():
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',required=True,type=Path)
     parser.add_argument('--speed-limit',type=float,default=None)
+    parser.add_argument('--profile',choices=['default','v11-interface','f04-sim'],default='default')
     a=parser.parse_args();out=a.output.expanduser().resolve();out.mkdir(parents=True,exist_ok=False)
     root=Path(__file__).resolve().parents[1]
-    config=yaml.safe_load((root/'config/fw_mini_dual_ackermann.yaml').read_text())
+    cfg=root/{'default':'config/fw_mini_dual_ackermann.yaml',
+              'v11-interface':'config/profiles/ros1/fw_mini_v11_f04_interface.yaml',
+              'f04-sim':'test/data/fw_mini_speed_v11_ipc_sim.yaml'}[a.profile]
+    config=yaml.safe_load(cfg.read_text())
     cap=config['robot']['max_speed'][0] if a.speed_limit is None else a.speed_limit
     reference=min(config['ref_speed'],cap)
     with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
@@ -53,7 +57,8 @@ def main():
         from std_srvs.srv import SetBool
         from yhs_can_msgs.msg import ctrl_cmd,ctrl_fb,io_fb
         rospy.init_node('dual_hardware_transport',anonymous=True,disable_signals=True)
-        subs=[rospy.Subscriber('/ctrl_cmd',ctrl_cmd,lambda m:values.append(m),queue_size=100),
+        cmd_topic='/ctrl_cmd' if a.profile=='default' else '/private_test/ctrl_cmd'
+        subs=[rospy.Subscriber(cmd_topic,ctrl_cmd,lambda m:values.append(m),queue_size=100),
               rospy.Subscriber('/fw_mini/measured_cmd_vel',TwistStamped,lambda m:measured.append(m),queue_size=100),
               rospy.Subscriber('/neupan_diagnostics',DiagnosticArray,lambda m:diagnostics.append(m),queue_size=100),
               rospy.Subscriber('/fw_mini/bridge_enabled',Bool,lambda m:enabled.append(m.data),queue_size=10),
@@ -61,10 +66,12 @@ def main():
         fb=rospy.Publisher('/ctrl_fb',ctrl_fb,queue_size=1);io=rospy.Publisher('/io_fb',io_fb,queue_size=1)
         scan=rospy.Publisher('/scan',LaserScan,queue_size=1);goal=rospy.Publisher('/neupan_goal',PoseStamped,queue_size=1)
         broadcaster=tf2_ros.TransformBroadcaster();pose=[0.,0.,0.]
-        # Do not pass config_file or ctrl_gear: exercise actual launch defaults.
+        # Only the default profile exercises the launch defaults.
         command=['roslaunch',str(root/'launch/fw_mini_hardware.launch'),
             'use_rviz:=false','bridge_output:='+str(out/'bridge')]
-        if a.speed_limit is not None:command.append('speed_limit:='+str(a.speed_limit))
+        if a.profile!='default':
+            command.extend(['config_file:='+str(cfg),'driver_command_topic:='+cmd_topic])
+        if a.speed_limit is not None or a.profile!='default':command.append('speed_limit:='+str(cap))
         launch=subprocess.Popen(command,stdout=log,stderr=log,start_new_session=True)
         rospy.wait_for_service('/fw_mini_bridge/enable',timeout=20)
         enable=rospy.ServiceProxy('/fw_mini_bridge/enable',SetBool)
@@ -97,7 +104,10 @@ def main():
         assert rospy.get_param('/fw_mini_bridge/ctrl_gear')==6
         assert rospy.get_param('/fw_mini_bridge/kinematics')=='dual_ackermann'
         assert rospy.get_param('/neupan_node/applied_cmd_topic')=='/fw_mini/measured_cmd_vel'
-        set_goal(3.,0.);pump(1.);zero();assert not enabled[-1]
+        if a.profile!='default':
+            assert rospy.get_param('/fw_mini_bridge/profile')==config['profile']
+            assert rospy.get_param('/neupan_node/config_file')==str(cfg)
+        set_goal(9. if a.profile=='f04-sim' else 3.,0.);pump(1.);zero();assert not enabled[-1]
         response=enable(True);assert response.success,response.message
         pump(3.)
         assert max(m.ctrl_cmd_x_linear for m in values)>.001
@@ -134,7 +144,8 @@ def main():
         nodes=server.getSystemState('/dual_hardware_test')[2]
         names={n for group in nodes for topic,ns in group for n in ns}
         assert '/yhs_can_control_node' not in names and '/laserMapping' not in names
-        result=dict(passed=True,private_master=os.environ['ROS_MASTER_URI'],hardware_started=False,
+        result=dict(passed=True,profile=config.get('profile'),driver_topic=cmd_topic,
+            max_test_request=max(m.ctrl_cmd_x_linear for m in values),private_master=os.environ['ROS_MASTER_URI'],hardware_started=False,
             default_gear=6,kinematics='dual_ackermann',speed_limit_mps=cap,reference_speed_mps=reference,max_yaw_radps=config['robot']['max_speed'][1],planner_cap_matches_bridge=True,
             actual_feedback_used=True,feedback_scale_in_test=.5,angular_driver_units='degrees/second',
             measured_angular_units='radians/second',lateral_zero=True,reverse_forbidden=True,

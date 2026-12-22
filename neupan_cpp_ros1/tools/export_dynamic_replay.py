@@ -28,6 +28,7 @@ REASON_LABELS = {
     'search_budget_exhausted': '搜索预算耗尽', 'passage_occupied': '通道被占',
     'close_crossing_pause': '近距横穿者暂时停步',
     'crossing_conflict': '横穿冲突', 'crossing_occupied': '横穿占用',
+    'paused_inside_gate': '门洞两侧空间不足，等待行人通过',
     'crossing_clearance_check': '横穿净距检查',
     'passage_braking_distance': '进入制动范围',
     'solver_failure': '求解失败', 'emergency_stop': '急停',
@@ -134,11 +135,20 @@ def load_run(folder, compact=False):
                        [v for get in obstacles for v in get(t)],
                        [[mm(v) for v in a] for a in forecast(stamp)],
                        points(scan(stamp), 4 if compact else 1)])
+    # Fixed map cylinders do not appear in dynamic_obstacles.csv. Append
+    # their centres after the measured tracks, preserving mover indices.
+    radii = [mm(obj['radius']) for obj in movers]
     walls = []
     for obstacle in scene['obstacles']:
         p, shape = obstacle['pose'], obstacle['shape']
+        if shape['type'] == 'circle':
+            stationary.append(True)
+            radii.append(mm(shape['radius']))
+            for frame in frames:
+                frame[9].extend([mm(p['x']), mm(p['y'])])
+            continue
         if shape['type'] != 'rectangle':
-            raise ValueError('Replay expects the rectangular walls of the dynamic scenes')
+            raise ValueError('Replay expects rectangles or circles')
         walls.append([mm(p['x']), mm(p['y']), p.get('yaw', 0.), mm(shape['length']), mm(shape['width'])])
     label = scenario.get('replay_name', SCENES.get(name, name))
     label = label.replace('货架 ', '').replace(' · 推车与行人',' 推车与行人').replace(' · 推车',' 推车')
@@ -150,7 +160,7 @@ def load_run(folder, compact=False):
                 minGap=round(result['world']['min_true_clearance']*100, 1), closest=keep.index(closest),
                 width=mm(scene['world']['width']), height=mm(scene['world']['height']),
                 vehicle=[mm(planner['robot'][k]) for k in ('length','width')],
-                radii=[mm(obj['radius']) for obj in movers], walls=walls, frames=frames, routes=routes,
+                radii=radii, walls=walls, frames=frames, routes=routes,
                 globalPath=points(json.loads((world/'goal_001_path.json').read_text()), 3))
 
 

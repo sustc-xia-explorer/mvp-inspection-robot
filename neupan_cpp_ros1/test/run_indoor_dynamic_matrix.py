@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
 """Run the indoor matrix strictly serially, one simulation and one flock at a time.
 
-The user's hard constraint is one simulation on the whole IPC.  This runner
-never uses a process pool.  Each case is wrapped as
+The IPC runs one simulation at a time under a shared lock. Each case uses
 
-    flock -x -w <wait> $HOME/work/neupan_indoor_20261214/exclusive.lock \
+    flock -x -w <wait> <root>/exclusive.lock \
         timeout --signal=INT --kill-after=20 <case timeout> python3 validator ...
 
 so compilation and simulation cannot overlap.  Status is written atomically

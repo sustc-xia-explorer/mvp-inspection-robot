@@ -1,6 +1,0 @@
-{
-  "vehicle_connected": false,
-  "binary_sha256": "1ff4290d85736cfde90ddccbb951be8984b7d3b6531fcb0ce273a9d9aba469c8",
-  "config_sha256": "35b05042e736e888c890e4c9d031767fb5c6024daa13493159eb4cf91f1a1c82",
-  "cases": "ipc_goal_006,ipc_goal_007,hard_90_open,hard_90_double,bar_auto_180,random_4409,random_11549"
-}

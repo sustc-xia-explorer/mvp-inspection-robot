@@ -4,27 +4,32 @@ import argparse
 import gzip
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import tarfile
 
 PKG=Path(__file__).resolve().parents[1]
-EXCLUDED_DIRS={'.git','__pycache__','build','devel','install','.pytest_cache','roslogs'}
-EXCLUDED_SUFFIXES={'.pyc','.pyo','.log','.o','.a','.so','.deb'}
+EXCLUDED_DIRS={'.git','__pycache__','build','devel','install','.pytest_cache','roslogs','ros_logs','results'}
+EXCLUDED_SUFFIXES={'.pyc','.pyo','.log','.o','.a','.so','.deb','.bag','.db3','.pcd','.mcap'}
 
 
 def copy_tree(source, target):
-    for p in sorted(source.rglob('*')):
-        rel=p.relative_to(source)
-        if any(part in EXCLUDED_DIRS for part in rel.parts) or p.suffix in EXCLUDED_SUFFIXES:
-            continue
-        if p.is_symlink():
-            raise RuntimeError('Refusing to package an unexpected symlink: '+str(p))
-        if not p.is_file():
-            continue
-        out=target/rel
-        out.parent.mkdir(parents=True,exist_ok=True)
-        shutil.copy2(p,out)
+    for parent,dirs,files in os.walk(source):
+        dirs[:]=sorted(d for d in dirs if d not in EXCLUDED_DIRS)
+        if source == PKG and Path(parent)==source:
+            dirs[:]=[d for d in dirs if d!='docs']
+        for name in dirs+sorted(files):
+            p=Path(parent)/name
+            if p.is_symlink():
+                raise RuntimeError('Refusing to package an unexpected symlink: '+str(p))
+            if not p.is_file() or p.suffix in EXCLUDED_SUFFIXES:
+                continue
+            if source==PKG and p.suffix.lower()=='.md':
+                continue
+            out=target/p.relative_to(source)
+            out.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(p,out)
 
 
 def main():
@@ -33,7 +38,7 @@ def main():
     p.add_argument('--name',required=True)
     p.add_argument('--deps',type=Path,required=True)
     p.add_argument('--source-versions',type=Path,required=True)
-    p.add_argument('--readme',type=Path,default=PKG.parent/'FW_MINI_HARDWARE_CN.md')
+    p.add_argument('--readme',type=Path,default=PKG.parent/'README.md')
     a=p.parse_args()
     if Path(a.name).name!=a.name or a.name in ('','.','..'):
         p.error('--name must be one directory name')
@@ -50,20 +55,21 @@ def main():
     for name in ('osqp','osqp-eigen','qdldl'):
         copy_tree(a.deps/name,stage/'deps'/name)
     shutil.copy2(PKG.parent/'LICENSE',stage/'LICENSE')
-    for filename in ('README.md','FW_MINI_HARDWARE_CN.md','FW_OMNI_LIGHT_TURN_V2_CN.md'):
-        if (PKG.parent/filename).is_file():shutil.copy2(PKG.parent/filename,stage/filename)
-    if (PKG.parent/'docs').is_dir():copy_tree(PKG.parent/'docs',stage/'docs')
-    shutil.copy2(a.readme,stage/'README_IPC_CN.md')
+    shutil.copy2(a.readme,stage/'README.md')
+    (stage/'script').mkdir()
+    for name in ('dual_profile.bash','fw_mini_bringup.py','start_fw_mini.sh',
+                 'start_fw_mini_navigation.sh','start_dynamic_avoidance.sh','start_indoor_validation.sh'):
+        shutil.copy2(PKG.parent/'script'/name,stage/'script'/name)
     versions=json.loads(a.source_versions.read_text())
-    versions.update(bundle=a.name,package='neupan_cpp_ros1',kinematics=['omni','diff'],
+    versions.update(bundle=a.name,package='neupan_cpp_ros1',kinematics=['dual_ackermann','omni','diff'],
                     source_only=True,core='neupan_cpp_ros1/core',
-                    validation='FW_MINI_HARDWARE_CN.md',
+                    validation='README.md',
                     hardware_adapter='neupan_cpp_ros1/scripts/fw_mini_hardware_bridge.py',
-                    hardware_gear='required measured parameter; not inferred from RC mode',
-                    hardware_speed_limit_mps=0.05,
+                    hardware_gear=6,
+                    hardware_speed_limit_mps=0.18,
                     build_root='~/neupan_omni_hardware_build',workspace='~/neupan_omni_hardware_ws',
-                    profile='neupan_cpp_ros1/config/fw_mini_omni.yaml',
-                    profile_sha256=hashlib.sha256((PKG/'config/fw_mini_omni.yaml').read_bytes()).hexdigest())
+                    profile='neupan_cpp_ros1/config/fw_mini_dual_ackermann.yaml',
+                    profile_sha256=hashlib.sha256((PKG/'config/fw_mini_dual_ackermann.yaml').read_bytes()).hexdigest())
     (stage/'SOURCE_VERSIONS.json').write_text(json.dumps(versions,indent=2)+'\n')
     entries=[]
     for f in sorted(stage.rglob('*')):

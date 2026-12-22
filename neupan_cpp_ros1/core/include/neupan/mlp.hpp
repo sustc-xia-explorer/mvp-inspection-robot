@@ -39,7 +39,7 @@ class MLP {
   static MLP load(const std::string& path);
 
   // X: (in_dim, N) column-per-sample -> (out_dim, N)
-  MatF forward(const MatF& X) const;
+  MatF forward(const MatF& X, bool flush_denormals = false) const;
 
   int inputDim() const;
   int outputDim() const;

@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FW-mini · 静态 32 组回放与验收</title>
+<style>
+:root{--navy:#102b43;--teal:#007568;--blue:#2a61b2;--muted:#526b7b;--edge:#dce5ec;--rust:#a24319}
+*{box-sizing:border-box}body{margin:0;font:15px/1.6 "Noto Sans CJK SC","Microsoft YaHei",sans-serif;color:var(--navy);background:#eff4f7;font-variant-numeric:tabular-nums}main{max-width:1320px;margin:auto;padding:24px 30px 55px}
+h1,h2,h3,p{margin:0}h1{font-size:27px}h2{font-size:20px}h3{font-size:16px}p,small{color:var(--muted);font-size:13px}a{color:#1f6093;text-decoration:none}
+.row,.buttons,.legend,.controls{display:flex;flex-wrap:wrap;align-items:center;gap:10px}.row{justify-content:space-between}
+button,select{font:inherit;font-size:14px;padding:7px 12px;border:1px solid #bccfd9;border-radius:6px;color:var(--navy);background:white;cursor:pointer}button:hover,select:hover{border-color:var(--teal)}button:disabled{opacity:.45;cursor:default}
+#play{background:var(--navy);color:white;min-width:70px}
+section,details{margin-top:16px;padding:17px 21px;background:white;border:1px solid var(--edge);border-radius:10px}
+.teal{color:var(--teal)}.blue{color:var(--blue)}.fail{color:var(--rust)}.bad{color:var(--rust);font-weight:600}
+.legend{font-size:13px;margin:9px 0;gap:18px}#plots{display:grid;grid-template-columns:1.36fr 1fr;align-items:center;gap:14px}
+canvas{width:100%;height:auto;display:block;border-radius:7px;background:#f6f9fb}input{accent-color:var(--teal)}.controls{margin-top:13px}#clock{flex:1;min-width:120px}#tc{font-size:14px;min-width:111px}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-top:18px}.cards article{padding:11px 17px;background:white;border-radius:9px;border:1px solid var(--edge)}article b{font-size:23px;display:block}
+#why{border-left:4px solid var(--teal);padding:8px 14px;background:#f0f7f6;font-size:14px;margin:12px 0 0}#why.warn{background:#fff5eb;border-color:#bd5a29}
+table{width:100%;border-collapse:collapse;white-space:nowrap;font-size:13px}td,th{padding:7px 9px;text-align:right;border-bottom:1px solid var(--edge)}th{text-align:right;color:var(--muted);background:#f5f8fa}td:first-child,th:first-child{text-align:left}
+.scroll{overflow:auto;margin:11px 0}#matrix th{position:sticky;top:0;z-index:1}#matrix td:nth-child(2),#matrix th:nth-child(2){text-align:left}#matrix tbody tr{cursor:pointer}#matrix tbody tr:hover{background:#eaf5ff}#matrix .selected{background:#def4f0}#matrix .selected td:first-child{box-shadow:inset 3px 0 var(--teal)}.list{max-height:630px}#caseTitle{margin-right:auto}#caseId{font-family:monospace;font-size:14px;color:var(--muted)}
+summary{font-weight:600;cursor:pointer}details p{margin-top:9px}footer{margin-top:14px}#details{margin-top:9px;font-size:13px;color:var(--muted)}
+@media(max-width:850px){#plots{grid-template-columns:1fr}.cards{grid-template-columns:1fr 1fr}main{padding:10px}section{padding:13px}.controls{gap:6px}select{max-width:100%}.legend{gap:10px}#caseId{font-size:12px}h1{font-size:23px}}
+</style></head>
+<body><main>
+<header class="row"><div><small>FW-MINI　 /　 V7 与 V11 F04　 ·　 2026.12.21</small><h1>静态 32 组回放与验收</h1><p>30 条导航与 2 项保护停车，按原低速回归标准逐项核对。点击下方任一行即可切换。</p></div>
+<div class="buttons"><a href="index.html">查看原版与 F04 对照 ↗</a><select id="device" aria-label="设备"><option value="ipc">工控机</option><option value="local">本机</option></select></div></header>
+<div class="cards" id="cards"></div>
+<section id="viewer">
+<div class="row"><h2 id="caseTitle"></h2><span id="caseId"></span><select id="scene" aria-label="场景"></select></div>
+<div class="legend"><b class="teal">━━ F04 高速</b><b class="blue">━━ V7 低速</b><span>┄┄ 输入路线</span><span class="fail">⊕ 所选事件</span><span>浅色为全程，深色为已行驶段</span><label><input type="checkbox" id="v7" checked>显示 V7</label><label><input type="checkbox" id="zoom">放大事件位置</label></div>
+<div id="plots"><canvas id="map" width="1280" height="800">车体与路线</canvas><canvas id="speed" width="960" height="600">底盘线速度和路径偏差</canvas></div>
+<div class="controls"><button id="play">播放</button><input type="range" id="clock" min="0" value="0" step="any" aria-label="仿真时间"><b id="tc"></b><select id="rate" aria-label="播放速度"><option value="0.5">0.5×</option><option value="1">1×</option><option value="2" selected>2×</option><option value="4">4×</option><option value="8">8×</option></select></div>
+<div class="buttons" style="margin-top:10px"><b>定位 F04</b><button id="stall">停滞起点</button><button id="peak">最大偏差</button><button id="jerk">最大 jerk</button><button id="final">结束位置</button><button id="reset">起点</button></div>
+<div id="details"></div><div id="why"></div>
+<div class="scroll"><table id="caseTable"></table></div>
+<p>两车用同一仿真时钟，已结束的轨迹保留末帧。上图淡橙色区间为 F04 非计划停滞，偏差图的橙色虚线为 10 cm 上限。横向偏差使用原始评分脚本的有效偏差。</p>
+</section>
+<section>
+<div class="row"><h2>逐项未通过原因</h2><select id="filter" aria-label="筛选"><option value="all">全部 32 组</option><option value="stall">未到达</option><option value="error">已到达，偏差与 jerk 超限</option><option value="jerk">只超 jerk</option><option value="hold">保护停车通过</option><option value="old">V7 未通过</option></select></div>
+<div class="scroll list"><table id="matrix"></table></div>
+<p>时长为到达或测试结束时间，所有停滞均为实际观测时长。jerk 列为平面加加速度均方根，单位 m/s³。红色数字表示超限。两套配置均未发生碰撞。</p>
+</section>
+<details><summary>判据、时间标记和数据来源</summary>
+<p>导航要求到达，最小净距 ≥12 cm，最大有效偏差 ≤10 cm，平面 jerk RMS ≤0.22 m/s³。非计划停滞 ≤1.5 s。另检查航向、急停、求解失败、轮速、转向、禁止倒车、原地旋转和目标切换的制动延伸。</p>
+<p>运行超过 2 s 后，距目标超过 20 cm、实际速度低于 0.02 m/s、处在前进阶段且没有转向对齐动作时才累计停滞。脚本在连续超过 6 s 后提前终止，未观察更长时间内是否恢复。</p>
+<p>两个保护场景预期保持未到达且位置漂移小于 5 mm。未知后方区域或转动空间不够时，保持停止符合要求。</p>
+<p>每帧 CSV 的 t 为区间起点。回放从原始位姿开始，第一行执行结果显示在 0.1 s。最大偏差和最大 jerk 按钮跳转到相应区间末端。碰撞与最小净距采用 50 Hz 子步记录，回放位姿为 10 Hz 采样。</p>
+</details>
+<footer><a href="static32_audit.csv">逐项复核 CSV</a>　<a href="static32.md">32 组详细说明</a>　<a href="static32.csv">运行数据 CSV</a></footer>
+</main>
+<script>
+'use strict';
+const DATA=__CASES__;
+const $=id=>document.getElementById(id), fmt=(n,d=2)=>Number(n).toFixed(d);
+const palette={f04:'#007568',v7:'#2a61b2'}, codes=['v7','f04'], names=Object.keys(DATA.ipc);
+const showIssues=s=>s.issues.length?s.issues.join('、'):'通过';
+const num=(text,bad)=>bad?'<span class="bad">'+text+'</span>':text;
+let key,entry,t=0,end=0,active=false,last=0,raf=0,event='peak';
+function table(el,headers,rows){
+    $(el).innerHTML='<thead><tr>'+headers.map(x=>'<th>'+x+'</th>').join('')+'</tr></thead><tbody>'+
+      rows.map(r=>'<tr>'+r.map(x=>'<td>'+x+'</td>').join('')+'</tr>').join('')+'</tbody>';
+}
+function overview(){
+    const all=DATA[$('device').value], cases=Object.values(all), f=cases.map(e=>e.f04.s), count=fn=>f.filter(fn).length;
+    $('cards').innerHTML=[['F04 导航到达',count(s=>s.arrived)+' / 30'],['保护停车通过',count(s=>s.hold&&!s.issues.length)+' / 2'],
+        ['F04 偏差超限',count(s=>s.issues.includes('偏差'))+' / 30'],['原标准通过 · F04 / V7',count(s=>!s.issues.length)+'  /  '+cases.filter(e=>!e.v7.s.issues.length).length+' 项']].map(([k,v])=>'<article><small>'+k+'</small><b>'+v+'</b></article>').join('');
+    const filter=$('filter').value;
+    const keys=names.filter(n=>{let s=all[n].f04.s;
+        return {all:true,stall:s.stall_t!==null,jerk:showIssues(s)==='jerk',error:s.arrived&&s.err>10,hold:s.hold,old:all[n].v7.s.issues.length>0}[filter]});
+    table('matrix',['序号','场景','F04 判定','时长 s','净距 cm','偏差 cm','超 10 cm 时长 s','jerk RMS','V7 偏差 cm','V7 判定'],keys.map(n=>{
+        let e=all[n],s=e.f04.s,v=e.v7.s;
+        return [names.indexOf(n)+1,'<a href="#'+n+'">'+e.title+'</a>　<small>'+n+'</small>',s.hold?'保护通过':s.arrived?'到达 · '+showIssues(s):num('未到达 · 停滞'+(s.err>10?' · 偏差':'')+' · jerk',true),fmt(s.seconds,1),fmt(s.gap),num(fmt(s.err),s.err>10),fmt(s.exceed,1),num(fmt(s.jerk,3),s.jerk>.22),num(fmt(v.err),v.err>10),showIssues(v)];
+    }));
+    [...$('matrix').tBodies[0].rows].forEach((r,i)=>{
+        r.classList.toggle('selected',keys[i]===key);
+        r.onclick=ev=>{ev.preventDefault();select(keys[i]);$('viewer').scrollIntoView({block:'start'})};
+    });
+}
+function chooseEvent(s){return s.stall_t!==null?'stall':s.err>10?'peak':s.hold?'final':'jerk'}
+function select(n){
+    pause();key=names.includes(n)?n:'corridor_forward';
+    $('scene').value=key;entry=DATA[$('device').value][key];t=0;
+    try{history.replaceState(null,'','#'+key)}catch(_){}
+    let s=entry.f04.s,v=entry.v7.s;
+    $('caseTitle').textContent=(names.indexOf(key)+1)+'　'+entry.title;$('caseId').textContent=key;
+    end=Math.max(s.seconds,v.seconds);$('clock').max=end;
+    $('stall').disabled=s.stall_t===null;$('peak').disabled=$('jerk').disabled=s.hold;
+    event=chooseEvent(s);$('zoom').checked=false;
+    const text=s.hold?'车辆全程保持停车，未执行原地转向。该项保护符合预期。':
+      s.stall_t!==null?'F04 在 '+fmt(s.stall_t,1)+'–'+fmt(s.seconds,1)+' s 停滞。'+s.stall_solved+' 帧求解均成功，累计只移动 '+fmt(s.stall_distance_mm)+' mm。结束时距终点 '+fmt(s.goal)+' m，净距 '+fmt(s.stall_gap_cm)+' cm。':
+      'F04 已到达。'+(s.err>10?'最大偏差 '+fmt(s.err)+' cm，累计超出 10 cm 共 '+fmt(s.exceed,1)+' s。':'偏差未超限。')+'平面 jerk RMS 为 '+fmt(s.jerk,3)+' m/s³，原标准为 0.22 m/s³。';
+    $('why').classList.toggle('warn',!s.arrived&&!s.hold);
+    $('why').textContent=text+(s.motion?' 另有 '+s.motion+' 帧在静态环境中报告了动态轨迹。':'');
+    table('caseTable',['版本','状态','时长 s','最小净距 cm','最大偏差 cm','jerk RMS','最长停滞 s','原标准未通过项'],[s,v].map((x,i)=>[i?'V7':'F04',x.hold?'保护停车':x.arrived?'已到达':'未到达',fmt(x.seconds,1),fmt(x.gap),num(fmt(x.err),x.err>10),num(fmt(x.jerk,3),x.jerk>.22),num(fmt(x.longest,1),x.longest>1.5),showIssues(x)]));
+    overview();render()
+}
+function line(ctx,points,col,width,dashes=[]){
+    if(points.length<2)return;
+    ctx.save();ctx.strokeStyle=col;ctx.lineWidth=width;ctx.lineJoin='round';ctx.lineCap='round';ctx.setLineDash(dashes);
+    ctx.beginPath();ctx.moveTo(...points[0]);for(let i=1;i<points.length;i++)ctx.lineTo(...points[i]);ctx.stroke();ctx.restore();
+}
+function frame(a,sec){
+    const i=Math.min(a.frames.length,Math.floor(sec*10+1e-7));
+    return i?a.frames[i-1]:[...entry.start,0,0,0,0,0,0,0,0,0]
+}
+function eventTime(){
+    let s=entry.f04.s;
+    return {stall:s.stall_t,peak:s.peak_t+.1,jerk:s.jerk_t+.1,final:s.seconds,reset:0}[event];
+}
+function render(){
+    const s=entry.f04.s;
+    $('clock').value=t;$('tc').textContent=fmt(t,1)+' / '+fmt(end,1)+' s';
+    const layers=$('v7').checked?codes:['f04'];
+    let c=$('map').getContext('2d'),W=c.canvas.width,H=c.canvas.height;
+    c.clearRect(0,0,W,H);
+    const points=[entry.start,entry.goal,...entry.f04.path,...(entry.f04.update||[]),...layers.flatMap(k=>entry[k].frames)];
+    let xs=points.map(p=>p[0]),ys=points.map(p=>p[1]);
+    let cx=(Math.min(...xs)+Math.max(...xs))/2,cy=(Math.min(...ys)+Math.max(...ys))/2;
+    const e=frame(entry.f04,eventTime()),zoom=$('zoom').checked;
+    let z=Math.min((W-66)/(Math.max(...xs)-Math.min(...xs)+1.6),(H-66)/(Math.max(...ys)-Math.min(...ys)+1.6),295);
+    if(zoom){cx=e[0];cy=e[1];z=350}
+    const pt=p=>[W/2+(p[0]-cx)*z,H/2+(cy-p[1])*z];
+    function circle(p,r,fill,edge,width=2){
+        c.beginPath();c.arc(...pt(p),r,0,Math.PI*2);c.fillStyle=fill;c.fill();c.lineWidth=width;c.strokeStyle=edge;c.stroke()
+    }
+    let step=zoom?.25:1;
+    for(let x=Math.floor((cx-W/(2*z))/step)*step;x<cx+W/(2*z);x+=step){const u=pt([x,cy])[0];line(c,[[u,0],[u,H]],'#dde6ed',1.5)}
+    for(let y=Math.floor((cy-H/(2*z))/step)*step;y<cy+H/(2*z);y+=step){const v=pt([cx,y])[1];line(c,[[0,v],[W,v]],'#dde6ed',1.5)}
+    for(const o of entry.obs){
+        if(o.length===3){circle(o,o[2]*z,'#8393a1','#647984');continue}
+        c.save();c.translate(...pt(o));c.rotate(-o[2]);c.fillStyle='#8999a8';c.fillRect(-o[3]*z/2,-o[4]*z/2,o[3]*z,o[4]*z);c.restore()
+    }
+    const route=entry.f04;
+    line(c,route.path.map(pt),'#4c6474',3,[12,11]);
+    if(route.update)line(c,route.update.map(pt),'#755788',3,[9,9]);
+    if($('v7').checked&&entry.v7.update)line(c,entry.v7.update.map(pt),'#5074ae',2,[6,10]);
+    for(const k of layers){
+        const a=entry[k],trace=[entry.start,...a.frames].map(pt);
+        c.save();c.globalAlpha=.62;line(c,trace,palette[k],k==='v7'?11:5);c.restore();
+        const i=Math.floor(t*10+1e-7);
+        line(c,trace.slice(0,i+1),palette[k],k==='v7'?10:5)
+    }
+    circle(entry.goal,11,'white','#40516a',4);
+    if(entry.next)circle(entry.next,12,'white','#755788',5);
+    for(const k of layers){
+        let pos=frame(entry[k],t),col=palette[k],l=entry.size[0]*z,w=entry.size[1]*z;
+        c.save();c.translate(...pt(pos));c.rotate(-pos[2]);c.fillStyle=col+'55';c.strokeStyle=col;c.lineWidth=4;
+        c.fillRect(-l/2,-w/2,l,w);c.strokeRect(-l/2,-w/2,l,w);
+        line(c,[[-.11*l,-.22*w],[.21*l,0],[-.11*l,.22*w]],col,4);c.restore()
+    }
+    if(!s.hold&&event!=='reset'){
+        let [u,v]=pt(e);
+        circle(e,15,'#ffffff64','#b35522',4);line(c,[[u-20,v],[u+20,v]],'#b35522',3);line(c,[[u,v-20],[u,v+20]],'#b35522',3);
+    }
+    c.font='24px sans-serif';c.fillStyle='#fffffff0';c.fillRect(10,10,465,47);c.fillStyle='#233e53';
+    c.fillText('网格 '+step+' m　·　'+(s.hold?'保持停车':{peak:'最大偏差',jerk:'最大 jerk',stall:'停滞起点',final:'结束位置',reset:'起点'}[event]+' '+fmt(eventTime(),1)+' s'),25,42);
+    const g=$('speed').getContext('2d');g.clearRect(0,0,960,600);
+    function chart(y,title,ix,scale){
+        const X=sec=>87+sec/end*835,Y=v=>y+192-v*187/scale;
+        g.font='25px sans-serif';g.fillStyle='#243f54';g.fillText(title,23,y-24);
+        if(s.stall_t!==null){g.fillStyle='#f8e0d1';g.fillRect(X(s.stall_t),y,X(s.seconds)-X(s.stall_t),192)}
+        g.font='21px sans-serif';
+        for(const v of [0,scale/2,scale]){
+            g.fillStyle='#607485';g.fillText(ix===6?fmt(v*100,0):fmt(v,2),17,Y(v)+6);
+            line(g,[[87,Y(v)],[922,Y(v)]],'#c2d0da',1.6)
+        }
+        if(ix===6)line(g,[[87,Y(.1)],[922,Y(.1)]],'#b75a21',2,[7,6]);
+        for(const k of layers){
+            let ps=entry[k].frames.map((r,i)=>[X((i+1)*.1),Y(r[ix])]);
+            line(g,[[X(0),Y(0)],...ps],palette[k],k==='v7'?6:4)
+        }
+        line(g,[[X(t),y],[X(t),y+192]],'#182e46',2.6);
+        if(entry.switch)line(g,[[X(entry.switch),y],[X(entry.switch),y+192]],'#755788',2,[4,6]);
+        for(let i=0;i<=4;i++){g.fillStyle='#607485';g.fillText(fmt(end*i/4,1),X(end*i/4)-16,y+222)}
+    }
+    chart(64,'底盘线速度　m/s',3,.84);chart(350,'有效路径偏差　cm　　　　　　　　　　　仿真时间　s',6,Math.max(.2,Math.ceil(Math.max(s.err,entry.v7.s.err)/10)*.1));
+    let f=frame(entry.f04,t);
+    $('details').textContent=t<.1?'开始播放或选择事件，可查看 F04 当前帧的指令、实速与净距。':
+       'F04 '+(t>=s.seconds?'已结束 · 末帧':'')+'　指令 '+fmt(f[5],4)+' m/s　实速 '+fmt(f[3],4)+' m/s　偏差 '+fmt(f[6]*100)+' cm　净距 '+fmt(f[8]*100)+' cm　瞬时 jerk '+fmt(f[7],2)+' m/s³　'+(f[10]?'QP 已求解':'该帧无已解 QP')+'　动态轨迹 '+f[11];
+}
+function pause(){cancelAnimationFrame(raf);active=false;$('play').textContent='播放'}
+function tick(now){
+    if(!active)return;
+    t=Math.min(end,t+Math.max(0,now-last)*.001*+$('rate').value);last=now;render();
+    if(t>=end){pause();$('play').textContent='重播'}else raf=requestAnimationFrame(tick)
+}
+$('play').onclick=()=>{
+    if(active){pause();return}
+    if(t>=end)t=0;active=true;last=performance.now();$('play').textContent='暂停';raf=requestAnimationFrame(tick)
+};
+$('clock').oninput=()=>{t=+$('clock').value;last=performance.now();render()};
+for(const k of ['peak','jerk','stall','final','reset'])$(k).onclick=()=>{
+    pause();event=k;t=Math.min(end,eventTime());if(k==='reset')$('zoom').checked=false;render()
+};
+names.forEach((n,i)=>$('scene').add(new Option((i+1)+' · '+DATA.ipc[n].title+' / '+n,n)));
+$('scene').onchange=()=>select($('scene').value);
+$('device').onchange=()=>select(key);$('filter').onchange=overview;
+$('v7').onchange=$('zoom').onchange=render;
+window.onhashchange=()=>select(location.hash.slice(1));select(location.hash.slice(1));
+</script>
+</body></html>

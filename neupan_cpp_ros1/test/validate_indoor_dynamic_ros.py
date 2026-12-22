@@ -38,7 +38,7 @@ BAG_TOPICS = [
     '/neupan_dynamic_sim/cmd_vel', '/neupan_dynamic_sim/applied_cmd_vel',
     '/neupan_dynamic_sim/diagnostics', '/neupan_dynamic_sim/neupan_arrive',
     '/neupan_dynamic_sim/emergency_stop', '/neupan_dynamic_sim/map',
-    '/tf', '/tf_static',
+    '/neupan_dynamic_sim/odom', '/tf', '/tf_static',
 ]
 
 
@@ -75,6 +75,7 @@ def main():
     parser.add_argument('--config', type=Path, required=True)
     parser.add_argument('--output', type=Path, required=True)
     parser.add_argument('--seconds', type=float, default=135.0)
+    parser.add_argument('--fastlio', action='store_true', help='Use ROS1 FAST-LIO with simulated Livox messages')
     parser.add_argument('--rviz', action='store_true')
     parser.add_argument('--fixed-speed', action='store_true')
     parser.add_argument('--no-bag', action='store_true')
@@ -86,12 +87,18 @@ def main():
         return 3
     if args.rviz and not os.environ.get('DISPLAY'):
         parser.error('RViz needs DISPLAY (this IPC has no Xvfb/display)')
+    sys.path.insert(0,str(PACKAGE/'scripts'))
+    import fw_mini_sim_sensor as mid
     scenario = yaml.safe_load(args.scenario.read_text())
+    scenario['sensor']=mid.sensor_config()
     validation = scenario.get('validation', {})
     planner = yaml.safe_load(args.config.read_text())
+    primary = planner.get('dynamic_avoidance', {}).get('nrmp_primary', False)
+    approach_enabled = not args.fixed_speed and not primary
     args.output = args.output.resolve()
     args.output.mkdir(parents=True, exist_ok=False)
-    (args.output / 'scenario_snapshot.yaml').write_text(args.scenario.read_text())
+    (args.output / 'scenario_snapshot.yaml').write_text(yaml.safe_dump(scenario,sort_keys=False))
+    mid.save_metadata(args.output,fastlio=args.fastlio)
     (args.output / 'config_snapshot.yaml').write_text(args.config.read_text())
     node_bin = subprocess.check_output(
         ['catkin_find', '--first-only', '--libexec', 'neupan_cpp_ros1',
@@ -175,6 +182,9 @@ def main():
                 arrows.append([round(v, 4) for p in marker.points for v in (p.x, p.y)])
             if marker.ns == 'predicted_route_buffer' and marker.points:
                 counts['buffers'] += 1
+            if (marker.ns == 'prediction_samples' and
+                    len(marker.points) == planner['receding'] + 1):
+                counts['stage_forecasts'] += 1
         if msg.markers:
             forecasts.append([msg.markers[0].header.stamp.to_nsec(), arrows])
             counts['dynamic_prediction'] += 1
@@ -317,7 +327,9 @@ def main():
             bag_log = (args.output / 'bag.log').open('w')
             streams.append(bag_log)
             bag = subprocess.Popen(['rosbag', 'record', '-q', '--lz4',
-                                    '-O', str(args.output / 'run.bag')] + BAG_TOPICS,
+                                    '-O', str(args.output / 'run.bag')] + BAG_TOPICS +
+                                   ([ns+'livox/lidar',ns+'livox/imu',ns+'lio/odometry',
+                                     ns+'livox/lidar_local'] if args.fastlio else []),
                                    stdout=bag_log, stderr=subprocess.STDOUT,
                                    start_new_session=True)
             time.sleep(0.5)
@@ -327,9 +339,10 @@ def main():
         streams.append(launch_log)
         launch = subprocess.Popen([
             'roslaunch', str(PACKAGE / 'launch/sim_dynamic_avoidance.launch'),
+            'fastlio:=' + str(args.fastlio).lower(),
             'use_rviz:=' + str(args.rviz).lower(), 'auto_goal:=true',
             'scenario_file:=' + str(args.scenario.resolve()),
-            'dynamic_approach_speed:=' + str(not args.fixed_speed).lower(),
+            'dynamic_approach_speed:=' + str(approach_enabled).lower(),
             'config_file:=' + str(args.config.resolve()),
             'output:=' + str(args.output / 'world')],
             stdout=launch_log, stderr=subprocess.STDOUT, start_new_session=True)
@@ -430,7 +443,12 @@ def main():
     scan_hz = ((len(scan_stamps) - 1) * 1e9 / (max(scan_stamps) - min(scan_stamps))
                if len(scan_stamps) > 1 else 0.0)
     tracks = max([int(row.get('dynamic_tracks', 0)) for row in diagnostics_raw] + [0])
-    observed = bool(counts['forecast_frames'] and counts['buffers'] and tracks)
+    # NRMP has separate time stages instead of a spatial union buffer.
+    forecast_evidence = 'stage_forecasts' if primary else 'buffers'
+    observed = bool(counts['forecast_frames'] and counts[forecast_evidence] and tracks)
+    policy_ok = not primary or (bool(diagnostics_raw) and all(
+        row.get('nrmp_primary') == 'true' and row.get('approach_limited') == 'false'
+        for row in diagnostics_raw))
     require_motion = planner.get('dynamic_avoidance', {}).get(
         'enabled', False) and validation.get('require_motion', True)
     run_info = json.loads((args.output / 'world/run.json').read_text())
@@ -478,18 +496,18 @@ def main():
         counts['feedback'] > 10 and counts['local_route'] > 10 and counts['plan'] > 10 and
         world['pointcloud_input'] and tf_ok_all and bag_ok and
         nonempty.get('footprint', 0) >= 10 and counts.get('avoidance_status', 0) >= 1 and
-        (not require_motion or observed) and
+        policy_ok and (not require_motion or observed) and
         (not args.rviz or rviz_ready))
     final.update(world=world, solved_diagnostic_samples=len(solved),
                  pipeline_passed=pipeline_passed, **checks,
                  profile=planner['profile'], profile_sha256=profile_sha,
                  scan_hz=scan_hz, qp_failures=failures, commands_in_bounds=commands_ok,
-                 forecast_observed=observed, max_tracks=tracks,
-                 approach_speed_enabled=not args.fixed_speed,
+                 policy_ok=policy_ok, forecast_observed=observed, max_tracks=tracks,
+                 approach_speed_enabled=approach_enabled,
                  approach_limited_cycles=sum(row.get('approach_limited') == 'true'
                                              for row in diagnostics_raw),
                  planner_max_ms=max(solved, default=None),
-                 deadline_misses=sum(t > 1000 * planner['step_time'] for t in solved),
+                 deadline_misses=sum(t > 1000 * planner.get('control_period', planner['step_time']) for t in solved),
                  planner_p95_ms=sorted(solved)[int(0.95 * len(solved))] if solved else None,
                  planner_mean_ms=sum(solved) / len(solved) if solved else None,
                  bag=bag_data, bag_required_ok=bag_ok, tf_checks=tf_checks,

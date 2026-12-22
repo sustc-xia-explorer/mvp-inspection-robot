@@ -18,7 +18,7 @@ case: p12 uses the V3 0.12 m/s nominal reference and p15 uses the 0.15 m/s
 product reference.  Geometry and seeds are identical between phases; only the
 encounter schedule differs.  Crossing/reversal/occlusion encounters are placed
 0.60/0.72/0.85 m ahead of the robot centre at the planned meeting so they are
-inside the forward scan (sensor origin is 0.334 m ahead of the body centre).
+inside the field-calibrated Mid-360S view.
 
 No truth future is provided to the planner; it only receives ROS scans.
 """
@@ -59,9 +59,10 @@ def robot_arrival(x):
     return (x - START_X) / CTX['nominal_speed']
 
 
-SENSOR = dict(offset=[0.334172864, 0.009609330, 0.0],
-              angle_min=-math.pi / 2, angle_max=math.pi / 2, beams=361,
-              rate=10.0, range_min=0.02, range_max=8.0)
+import sys
+sys.path.insert(0, str(PACKAGE/'scripts'))
+import fw_mini_sim_sensor as mid
+SENSOR = mid.sensor_config()
 GLOBAL = dict(footprint='circle', safety_margin=0.14, clearance_weight=6.0,
               preferred_clearance=0.28, corner_cut=0.6, path_spacing=0.03)
 
@@ -944,8 +945,7 @@ def validate_case(name, scene, map_data):
             errors.append('occluder missing')
         else:
             start = next(o for o in moving if o['name'] == 'emerging')['keyframes'][0]
-            sensor = (scene['initial_pose'][0] + SENSOR['offset'][0],
-                      scene['initial_pose'][1] + SENSOR['offset'][1])
+            sensor = mid.to_map(scene['initial_pose'],mid.LASER_T[:2])
             if not segment_rect_hit(sensor, start[1:], occluder[0]):
                 errors.append('initial line of sight to emerging object is not blocked')
     total_errors = len(errors)
