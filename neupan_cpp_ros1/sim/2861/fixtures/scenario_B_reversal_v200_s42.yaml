@@ -1,0 +1,127 @@
+map_file: map_B_reversal_v200_s42.yaml
+initial_pose:
+- -2.8
+- 0.0
+- 0.0
+default_goal:
+- 2.8
+- 0.0
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset:
+  - 0.334172864
+  - 0.00960933
+  - 0.0
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.6
+  path_spacing: 0.03
+dynamic_obstacles:
+  seed: 42
+  objects:
+  - name: returner
+    radius: 0.2
+    height: 0.6
+    bounds:
+    - 0.6799999999999999
+    - 0.72
+    - -1.02
+    - 0.02
+    max_speed: 0.2
+    keyframes:
+    - - 0.0
+      - 0.7
+      - -1.0
+    - - 8.291666666666668
+      - 0.7
+      - -1.0
+    - - 17.666666666666668
+      - 0.7
+      - 0.0
+    - - 20.666666666666668
+      - 0.7
+      - 0.0
+    - - 30.041666666666668
+      - 0.7
+      - -1.0
+    - - 34.04166666666667
+      - 0.7
+      - -1.0
+  - name: chair_0
+    radius: 0.22
+    bounds:
+    - 1.437836673074319
+    - 1.457836673074319
+    - -0.8617153205743542
+    - -0.8417153205743542
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - 1.447836673074319
+      - -0.8517153205743542
+    - - 220.0
+      - 1.447836673074319
+      - -0.8517153205743542
+  - name: chair_1
+    radius: 0.19
+    bounds:
+    - -0.519872276547084
+    - -0.499872276547084
+    - -1.0091077037493459
+    - -0.9891077037493459
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - -0.509872276547084
+      - -0.9991077037493459
+    - - 220.0
+      - -0.509872276547084
+      - -0.9991077037493459
+validation:
+  require_motion: true
+  expect_arrival: true
+  seconds: 135.0
+replay_name: B 折返 0.2 m/s · seed 42 · lead 0.85
+test_metadata:
+  group: B
+  kind: reversal
+  seed: 42
+  speed_label_mps: 0.2
+  phase: p15
+  nominal_speed_mps: 0.15
+  room_m:
+  - 7.0
+  - 5.0
+  aisle_clear_m: 2.54
+  robot_source: neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v3.yaml
+  robot:
+    length: 0.495
+    width: 0.36
+  station_x: 0.7
+  meeting_lead_m: 0.85
+  lane_time_s: 17.666666666666668
+  hold_s: 3.0
+  furniture:
+  - name: chair_0
+    x: 1.447836673074319
+    y: -0.8517153205743542
+    radius: 0.22
+  - name: chair_1
+    x: -0.509872276547084
+    y: -0.9991077037493459
+    radius: 0.19
+  dynamic_interaction: true

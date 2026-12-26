@@ -1,0 +1,52 @@
+world:
+  width: 7.0
+  height: 5.0
+obstacles:
+- shape:
+    type: rectangle
+    length: 7.0
+    width: 0.12
+  pose:
+    x: 0.0
+    y: 2.44
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 7.0
+    width: 0.12
+  pose:
+    x: 0.0
+    y: -2.44
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 5.0
+    width: 0.12
+  pose:
+    x: -3.44
+    y: 0.0
+    yaw: 1.5707963267948966
+- shape:
+    type: rectangle
+    length: 5.0
+    width: 0.12
+  pose:
+    x: 3.44
+    y: 0.0
+    yaw: 1.5707963267948966
+- shape:
+    type: rectangle
+    length: 7.0
+    width: 0.08
+  pose:
+    x: 0.0
+    y: -1.31
+    yaw: 0.0
+- shape:
+    type: rectangle
+    length: 7.0
+    width: 0.08
+  pose:
+    x: 0.0
+    y: 1.31
+    yaw: 0.0

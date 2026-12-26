@@ -1,0 +1,18 @@
+# Virtual A22 geometry and calibration.
+# base_link is at floor level at the centre of the 495 x 360 x 320 mm body.
+# Sensor origins are (+/-body_length_m/2, 0, body_height_m), pointing outwards.
+body_length_m: 0.495
+body_width_m: 0.360
+body_height_m: 0.320
+# 1-based word numbers. Words 3 and 4 did not follow either board.
+front_channel: 2
+rear_channel: 1
+# Nominal mm conversion. Do not fit a fixed correction from estimated distances.
+front_scale_m: 0.001
+rear_scale_m: 0.001
+front_bias_m: 0.0
+rear_bias_m: 0.0
+# Measured from the sensor face, not from the vehicle centre.
+near_limit_m: 0.40
+# Observed serial interval about 0.42 s. Drop stale data, never repeat a hit.
+timeout_s: 0.70

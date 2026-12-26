@@ -76,6 +76,36 @@ bash neupan_cpp_ros1/tools/build_ipc.sh core
 
 此命令构建核心库和测试程序，随后运行 CTest。主工程使用 [neupan_cpp_ros1/core](neupan_cpp_ros1/core)，根目录的 `libneupan` 保留上游独立库。
 
+### 2861 高速避障与急停后脱困 · 离线仿真
+
+[2861 仿真工程](neupan_cpp_ros1/sim/2861)独立编译，沿用 [2861 原始参数](neupan_cpp_ros1/sim/2861/2861.yaml)。参考速度为 0.725 m/s，上限为 0.82 m/s，预测 15 步，每步 0.15 s。控制周期为 100 ms，仿真底盘的加速、减速和转向响应延迟分别为 70、50 和 140 ms。此入口不连接实车，实车默认配置保持不变。
+
+[方向脱困判断](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)仅在 10 cm 近障保护已触发且车已停稳后介入。连续三帧确认车身在响应延迟内、起步时和沿预测轨迹运动时均不会靠近近障，且起步能增加净距，才允许以最高 0.18 m/s 脱困。每帧重新检查。常规解除仍要求连续三帧净距至少 14 cm。手动急停和底盘故障不适用该逻辑。
+
+<details>
+<summary><b>编译、复现与已知限制</b></summary>
+
+在仓库根目录执行，使用上面的求解器依赖。无需启动 ROS。
+
+```bash
+s=neupan_cpp_ros1/sim/2861
+b=build/2861
+cmake -S "$s" -B "$b" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="${NEUPAN_INSTALL_PREFIX:-$HOME/.local/neupan-noetic};${NEUPAN_OMNI_BUILD_ROOT:-$HOME/neupan_omni_build}/deps_install" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -mtune=native -ffp-contract=off"
+cmake --build "$b" -j 2
+(cd "$b" && ctest --output-on-failure)
+python3 "$s/run.py" --demo
+```
+
+使用 `python3 "$s/run.py" --case B_reversal_v200_s42` 单测折返脱困，使用 `python3 "$s/run.py"` 串行运行全部 9 个候选场景。[运行脚本](neupan_cpp_ros1/sim/2861/run.py)将结果写入 `build/2861/results/`，只要有一项未通过严格评分就返回非零退出码。
+
+2026-12-26 本机复测中，11 项单元测试通过。9 个候选场景均到达，零碰撞，8 项通过原严格评分。6 个演示场景覆盖横穿、会车、交错绕杆、连续门洞、集市和广场，途中均无停车，最小净距为 30.64 cm。
+
+**已知限制**　折返场景 `B_reversal_v200_s42` 触发了 18 帧方向脱困许可，16.2 s 到达。制动阶段最小净距仅 3.81 cm，低于 10 cm 评分阈值。路径清空后恢复用时 4.2 s，超过 4 s 目标。以上结果仅覆盖本次 9 个场景。
+
+</details>
+
 ### 2. 在 RViz 查看动态避障
 
 在装有 ROS 1 Noetic 的图形桌面执行。此入口使用独立 ROS master、虚拟传感器和仿真底盘。

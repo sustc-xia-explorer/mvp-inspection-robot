@@ -1,0 +1,21 @@
+# Shared A22 settings. Mounting, window and packet timeout are in
+# fw_mini_ultrasonic.yaml. Never extend the field of view with synthetic rays.
+fixed_frame: camera_init
+stationary_view: false
+history_s: 0.35
+corroborated_history_s: 0.90
+match_m: 0.055
+# Measured half-widths for association only (10/20/30 cm => 10/15/20 cm).
+# Clamp to the last measurement. No extrapolation onto the flanks.
+probe_distance_m: [0.10, 0.20, 0.30]
+probe_half_width_m: [0.10, 0.15, 0.20]
+range_tolerance_m: 0.035
+# Only CH2 has a measured low-object range curve. When no surface matches,
+# use the nominal mounting height and gate the projected distance at 40 cm.
+# CH1 always retains direct ranging. False restores direct ranging on both.
+front_ground_fallback: true
+# Height above a valid ground fit. Only validate the echo against a real
+# surface. 19.5 cm board returns at .30/.36/.40 m were .43/.47/.41-.42 m.
+low_height_m: 0.13
+mid_height_m: 0.26
+mid_max_overread_m: 0.16

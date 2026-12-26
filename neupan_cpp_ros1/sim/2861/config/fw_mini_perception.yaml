@@ -1,0 +1,27 @@
+# Coordinates are base_link (vehicle center on floor). Existing TF is unchanged.
+target_frame: base_link
+body_frame: body
+sensor_min_range: 0.05
+max_range: 10.0
+# Obstacle branch: near-footprint exclusion disabled for mounting inspection.
+# Localization CustomMsg keeps these points. Zero disables this exclusion.
+obstacle_min_clearance: 0.0
+# Vehicle footprint and mounted computer; no outward padding around the footprint.
+self_filter: true
+self_min: [-0.2475, -0.18, 0.02]
+self_max: [0.2475, 0.18, 1.0]
+# MID360S internal LiDAR -> IMU transform, also checked against live FAST-LIO params.
+lidar_to_body_translation: [-0.011, -0.02329, 0.04412]
+lidar_to_body_rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+accept_tag_groups: [0, 1]
+# Fit only broad near-horizontal ground in the CURRENT base_link coordinates.
+# Applies only to obstacle_cloud; LIO keeps these points. No TF/XYZ adjustment.
+ground_filter: true
+ground_fit_radius: 3.0
+ground_search_z_min: -0.12
+ground_search_z_max: 0.12
+ground_max_slope_degrees: 10.0
+ground_tolerance: 0.018
+ground_min_inliers: 120
+ground_min_span_x: 1.0
+ground_min_span_y: 0.6

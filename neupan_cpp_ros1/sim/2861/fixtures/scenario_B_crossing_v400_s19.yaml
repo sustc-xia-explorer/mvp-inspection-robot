@@ -1,0 +1,120 @@
+map_file: map_B_crossing_v400_s19.yaml
+initial_pose:
+- -2.8
+- 0.0
+- 0.0
+default_goal:
+- 2.8
+- 0.0
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset:
+  - 0.334172864
+  - 0.00960933
+  - 0.0
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.6
+  path_spacing: 0.03
+dynamic_obstacles:
+  seed: 19
+  objects:
+  - name: pedestrian
+    radius: 0.18
+    height: 0.6
+    bounds:
+    - 0.43
+    - 0.47000000000000003
+    - -1.02
+    - 1.02
+    max_speed: 0.4
+    keyframes:
+    - - 0.0
+      - 0.45
+      - -1.0
+    - - 12.179166666666667
+      - 0.45
+      - -1.0
+    - - 21.554166666666667
+      - 0.45
+      - 1.0
+    - - 25.554166666666667
+      - 0.45
+      - 1.0
+  - name: chair_0
+    radius: 0.17
+    bounds:
+    - -1.4775310744964425
+    - -1.4575310744964425
+    - -1.0277879446069533
+    - -1.0077879446069533
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - -1.4675310744964425
+      - -1.0177879446069533
+    - - 220.0
+      - -1.4675310744964425
+      - -1.0177879446069533
+  - name: chair_1
+    radius: 0.15
+    bounds:
+    - 1.7104496058433718
+    - 1.7304496058433718
+    - 0.8164501988855489
+    - 0.836450198885549
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - 1.7204496058433718
+      - 0.8264501988855489
+    - - 220.0
+      - 1.7204496058433718
+      - 0.8264501988855489
+validation:
+  require_motion: true
+  expect_arrival: true
+  seconds: 135.0
+replay_name: B 横穿 0.4 m/s · seed 19 · lead 0.72
+test_metadata:
+  group: B
+  kind: crossing
+  seed: 19
+  speed_label_mps: 0.4
+  phase: p15
+  nominal_speed_mps: 0.15
+  room_m:
+  - 7.0
+  - 5.0
+  aisle_clear_m: 2.54
+  robot_source: neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v3.yaml
+  robot:
+    length: 0.495
+    width: 0.36
+  station_x: 0.45
+  meeting_lead_m: 0.72
+  centre_time_s: 16.866666666666667
+  furniture:
+  - name: chair_0
+    x: -1.4675310744964425
+    y: -1.0177879446069533
+    radius: 0.17
+  - name: chair_1
+    x: 1.7204496058433718
+    y: 0.8264501988855489
+    radius: 0.15
+  dynamic_interaction: true

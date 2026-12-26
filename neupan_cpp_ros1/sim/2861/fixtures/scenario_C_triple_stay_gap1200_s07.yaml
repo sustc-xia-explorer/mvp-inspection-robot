@@ -1,0 +1,150 @@
+map_file: map_C_triple_stay_gap1200_s07.yaml
+initial_pose:
+- -2.8
+- 0.0
+- 0.0
+default_goal:
+- 2.8
+- 0.0
+resolution: 0.05
+safety_margin: 0.14
+update_rate: 50.0
+command_timeout: 0.5
+sensor:
+  offset:
+  - 0.334172864
+  - 0.00960933
+  - 0.0
+  angle_min: -1.5707963267948966
+  angle_max: 1.5707963267948966
+  beams: 361
+  rate: 10.0
+  range_min: 0.02
+  range_max: 8.0
+dual_ackermann_global_planner:
+  footprint: circle
+  safety_margin: 0.14
+  clearance_weight: 6.0
+  preferred_clearance: 0.28
+  corner_cut: 0.6
+  path_spacing: 0.03
+dynamic_obstacles:
+  seed: 7
+  objects:
+  - name: gap_low
+    radius: 0.25
+    bounds:
+    - -0.26
+    - -0.24
+    - -0.86
+    - -0.84
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - -0.25
+      - -0.85
+    - - 220.0
+      - -0.25
+      - -0.85
+  - name: gap_high
+    radius: 0.25
+    bounds:
+    - -0.26
+    - -0.24
+    - 0.84
+    - 0.86
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - -0.25
+      - 0.85
+    - - 220.0
+      - -0.25
+      - 0.85
+  - name: chair_0
+    radius: 0.19
+    bounds:
+    - -0.8653518076385065
+    - -0.8453518076385065
+    - -0.9330739245074001
+    - -0.9130739245074001
+    max_speed: 0.12
+    height: 0.6
+    keyframes:
+    - - 0.0
+      - -0.8553518076385065
+      - -0.9230739245074001
+    - - 220.0
+      - -0.8553518076385065
+      - -0.9230739245074001
+  - name: stayer
+    radius: 0.18
+    height: 0.6
+    bounds:
+    - 0.63
+    - 0.67
+    - -0.02
+    - 1.02
+    max_speed: 0.4
+    keyframes:
+    - - 0.0
+      - 0.65
+      - 1.0
+    - - 14.3125
+      - 0.65
+      - 1.0
+    - - 19.0
+      - 0.65
+      - 0.0
+    - - 23.0
+      - 0.65
+      - 0.0
+    - - 27.6875
+      - 0.65
+      - 1.0
+    - - 33.6875
+      - 0.65
+      - 1.0
+validation:
+  require_motion: true
+  expect_arrival: true
+  seconds: 135.0
+  blocked_interval:
+  - 19.0
+  - 23.5
+  require_wait_seconds: 0.0
+  gate_x: null
+replay_name: "C \u4E09\u969C\u788D\u505C\u7559\u51C0\u5BBD 120 cm \xB7 seed 7"
+test_metadata:
+  group: C
+  kind: triple_stay
+  seed: 7
+  speed_label_mps: 0.4
+  phase: p15
+  nominal_speed_mps: 0.15
+  room_m:
+  - 7.0
+  - 5.0
+  aisle_clear_m: 2.54
+  robot_source: neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v3.yaml
+  robot:
+    length: 0.495
+    width: 0.36
+  gap_m: 1.2
+  gap_station_x: -0.25
+  gap_radius: 0.25
+  gap_centre_y: 0.0
+  gap_circle_centre_y: 0.85
+  gap_side_clearance_m: 0.16999999999999993
+  dynamic_station_x: 0.65
+  meeting_lead_m: 0.6
+  lane_time_s: 19.0
+  dwell_s: 4.0
+  furniture:
+  - name: chair_0
+    x: -0.8553518076385065
+    y: -0.9230739245074001
+    radius: 0.19
+  dynamic_interaction: true
