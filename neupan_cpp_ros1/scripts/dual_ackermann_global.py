@@ -1,9 +1,8 @@
 #!/usr/bin/env python3
 """Orientation-grid fallback for local simulation's known STATIC map.
 
-Eight headings; forward grid moves and stopped 45-degree turns. Pose checks use
-the oriented rectangle. Turns require the complete all-yaw circle to be clear,
-matching the independent rotation certificate (not imaginary rear scan data).
+Each graph edge advances to another cell. Changes of heading are checked
+along the edge, and the forward start connector is checked against the map.
 """
 import heapq
 import math
@@ -64,7 +63,7 @@ def _start_curve(world,start,path,allow_arc=True):
     import numpy as np
     direction=math.atan2(path[1][1]-path[0][1],path[1][0]-path[0][0])
     error=abs(math.remainder(direction-start[2],2*math.pi))
-    if error<math.radians(8.) or error>math.radians(100.)+1e-9:
+    if error<math.radians(8.):
         return path
     limits=world.robot['dual_ackermann']
     tangent=math.tan(limits.get('rolling_steering_limit',math.radians(35.)))
@@ -100,7 +99,7 @@ def _start_curve(world,start,path,allow_arc=True):
     # stopped turn in otherwise open space merely to reach a 90 deg target.
     sign=1. if math.remainder(direction-start[2],2*math.pi)>=0. else -1.
     for radius in (1.10/curvature,1.45/curvature):
-        for degrees in (45.,70.,90.):
+        for degrees in (45.,70.,90.,120.,150.,180.,-90.,-120.,-150.,-180.):
             angle=sign*math.radians(degrees)
             curve=[]
             for theta in np.linspace(0.,angle,25):
@@ -116,7 +115,7 @@ def _start_curve(world,start,path,allow_arc=True):
                 if abs(math.remainder(tail_direction-start[2]-angle,2*math.pi))>math.radians(90.):continue
                 merged=_start_curve(world,[*curve[-1],start[2]+angle],tail,allow_arc=False)
                 if merged is None:continue
-                if merged is tail and getattr(world,'planner',{}).get('dynamic_avoidance',{}).get('adaptive_yield'):
+                if merged is tail:
                     # The small-angle shortcut in _start_curve returns its
                     # input. Here that input contains a NEW chord, which has
                     # never been checked by A* or the rolling-arc certificate.
@@ -130,48 +129,100 @@ def _start_curve(world,start,path,allow_arc=True):
     return min(candidates,key=lambda v:v[0])[1] if candidates else None
 
 
-def connect_forward_start(world,start,path):
-    """Use a rolling connector, or a certified >100-degree reorientation.
+def _tangent_start(world, start, path, steering):
+    """Forward CSC connections to the original path with an exact end tangent.
 
-    Used only for the opt-in continuous 4WS simulation profile. The static
-    map certifies swept space; this is not a hardware rear-clearance claim.
+    Test both left and right turns. A heading reversal cannot be certified
+    by looking for zero speed only at sampled parameters of a cubic.
     """
+    limits = world.robot['dual_ackermann']
+    rolling = limits.get('rolling_steering_limit', math.radians(35))
+    if not rolling <= steering < limits.get('steering_limit', math.radians(65)):
+        raise ValueError('Connector steering must fit inside mechanical limits')
+    def radius(theta):
+        return limits.get('track_width', .25)/2 + limits.get('axle_distance', .35)/(2*math.tan(theta))
+    r0, r1 = radius(rolling), radius(steering)
+    spacing = min(.02, world.global_options.get('path_spacing', .04))
+    def circle(p, yaw, signed_radius):
+        return (p[0]-signed_radius*math.sin(yaw), p[1]+signed_radius*math.cos(yaw))
+    def tangent(center, yaw, signed_radius):
+        return circle(center, yaw, -signed_radius)
+    length = _length(path)
+    trials = []
+    for distance in sorted({min(length, v) for v in (.55, .75, 1., 1.3, 1.6, 2., 2.5, 3.)}):
+        left = distance
+        for j,(a,b) in enumerate(zip(path,path[1:])):
+            span = math.dist(a,b)
+            if span < 1e-8:
+                continue
+            if left > span+1.e-7:
+                left -= span
+                continue
+            end = tuple(a[k]+(b[k]-a[k])*min(1.,left/span) for k in range(2))
+            yaw = math.atan2(b[1]-a[1], b[0]-a[0])
+            suffix = [v for v in path[j+1:] if math.dist(v,end)>1e-8]
+            break
+        else:
+            continue
+        for r in sorted({r0*1.15,r0,(r0+r1)/2,r1}, reverse=True):
+            for first, last in ((1,-1),(-1,1),(1,1),(-1,-1)):
+                c0 = circle(start, start[2], first*r)
+                c1 = circle(end, yaw, last*r)
+                d = math.dist(c0,c1)
+                if d < abs(first-last)*r+1.e-7:
+                    continue
+                beta = math.atan2(c1[1]-c0[1], c1[0]-c0[0])+math.asin((first-last)*r/d)
+                alpha = first*((first*(beta-start[2]))%(2*math.pi))
+                gamma = last*((last*(yaw-beta))%(2*math.pi))
+                angle = abs(alpha)+abs(gamma)
+                if angle>2*math.pi or abs(gamma)>math.pi:
+                    continue
+                p = tangent(c0,beta,first*r)
+                q = tangent(c1,beta,last*r)
+                cost = r*angle + math.dist(p,q)-distance+.06*angle
+                # Prefer a normal rolling start whenever it fits.
+                cost += 3.*max(0.,r0/r-1.)
+                trials.append((cost,r,first,last,c0,c1,alpha,gamma,beta,p,q,suffix))
+    for _,r,first,last,c0,c1,alpha,gamma,beta,p,q,suffix in sorted(trials,key=lambda z:z[0]):
+        curve, headings = [tuple(start[:2])], [start[2]]
+        def arc(c, sign, yaw, delta):
+            count = math.ceil(abs(delta)*r/spacing)
+            for k in range(1,count+1):
+                theta = yaw+delta*k/count
+                headings.append(theta)
+                curve.append(tangent(c,theta,sign*r))
+        arc(c0,first,start[2],alpha)
+        n = math.ceil(math.dist(p,q)/spacing)
+        for k in range(1,n+1):
+            curve.append(tuple(p[i]+(q[i]-p[i])*k/n for i in (0,1)))
+            headings.append(beta)
+        arc(c1,last,beta,gamma)
+        if _curve_free(world,curve,headings):
+            return curve+suffix
+    return None
+
+
+def connect_forward_start(world,start,path):
+    """Reject starts without a checked, forward rolling connector."""
     if len(path)<2:return path
-    joined=_start_curve(world,start,path)
+    steering = getattr(world,'planner',{}).get('local_avoidance',{}).get('connector_steering',0.)
+    if steering:
+        direction = math.atan2(path[1][1]-path[0][1],path[1][0]-path[0][0])
+        angle = abs(math.remainder(direction-start[2],2*math.pi))
+        joined = _start_curve(world,start,path,allow_arc=False) if angle<math.pi/2 else None
+        if joined is None:
+            joined = _tangent_start(world,start,path,steering)
+    else:
+        joined=_start_curve(world,start,path)
     if joined is not None:return joined
-    if world.point_clearance(*start[:2])-world.radius<max(.10,world.margin):
-        raise ValueError('No safe forward start connector; stationary turn lacks swept clearance')
-    candidates=[]
-    saved=getattr(world,'_connecting_forward_start',False)
-    world._connecting_forward_start=True
-    try:
-        for degrees in (105.,-105.,120.,-120.,150.,-150.,180.):
-            yaw=start[2]+math.radians(degrees)
-            for distance in (.30,.45,.6,.9,1.2):
-                waypoint=(start[0]+distance*math.cos(yaw),start[1]+distance*math.sin(yaw))
-                if not world.segment_free(start[:2],waypoint):continue
-                try:tail=world.route([*waypoint,yaw],path[-1])
-                except ValueError:continue
-                tail=_start_curve(world,[*waypoint,yaw],tail)
-                if tail is None:continue
-                result=[tuple(start[:2])]+tail
-                candidates.append((_length(result)+.15*abs(math.radians(degrees)),result))
-                if len(candidates)>=3:
-                    world.route_backend='circular_grid_astar_forward_connector'
-                    return min(candidates,key=lambda p:p[0])[1]
-    finally:
-        world._connecting_forward_start=saved
-    if not candidates:
-        raise ValueError('No collision-free forward start connector within the steering limit')
-    world.route_backend='circular_grid_astar_forward_connector'
-    return min(candidates,key=lambda p:p[0])[1]
+    raise ValueError('No collision-free forward start connector within the steering limit')
 
 
 def route(world,start,goal):
     heading_offset=getattr(world,'heading_offset',0.)
     directions=[(1,0),(1,1),(0,1),(-1,1),(-1,0),(-1,-1),(0,-1),(1,-1)]
     margin=world.margin;source=world.cell(start);target=world.cell(goal)
-    gaps={};free_cache={};spin_cache={}
+    gaps={};free_cache={}
     def in_map(c):return 0<=c[0]<world.nx and 0<=c[1]<world.ny
     def gap(c):
         if c not in gaps:gaps[c]=world.point_clearance(*world.point(c))
@@ -204,14 +255,10 @@ def route(world,start,goal):
         if key not in free_cache:
             free_cache[key]=in_map(c) and (gap(c)-world.radius>=margin or pose_gap(*world.point(c),h)>=margin)
         return free_cache[key]
-    def spin(c):
-        if c not in spin_cache:spin_cache[c]=in_map(c) and gap(c)-world.radius>=max(.10,margin)
-        return spin_cache[c]
     initial=round((start[2]-heading_offset)/(math.pi/4))%8
     if not free(source,initial):raise ValueError('No route for the oriented FW-mini footprint: initial pose')
     # Quantization is only for static path search; the actual plant yaw is continuous.
     states=[(*source,initial)]
-    if spin(source):states=[(*source,h) for h in range(8) if free(source,h)]
     costs={s:abs(math.atan2(math.sin(s[2]*math.pi/4+heading_offset-start[2]),math.cos(s[2]*math.pi/4+heading_offset-start[2])))*.25 for s in states}
     parent={s:None for s in states}
     heuristic=lambda c:math.dist(world.point(c),goal)
@@ -223,17 +270,18 @@ def route(world,start,goal):
         if g>costs[s]+1e-10:continue
         expanded+=1
         if s[:2]==target:found=s;break
-        c=s[:2];h=s[2];dx,dy=directions[h];n=(c[0]+dx,c[1]+dy)
+        c=s[:2];h=s[2]
         candidates=[]
-        if free(n,h):
+        for turn in (0,1,-1):
+            hh=(h+turn)%8
+            dx,dy=directions[hh];n=(c[0]+dx,c[1]+dy)
+            if not free(n,hh):continue
             a,b=world.point(c),world.point(n)
-            if all(pose_gap(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,h)>=margin for f in (.25,.5,.75)):
+            if all(pose_gap(a[0]+(b[0]-a[0])*f,a[1]+(b[1]-a[1])*f,h+turn*f)>=margin
+                   for f in (.25,.5,.75)):
                 distance=math.hypot(dx,dy)*world.resolution
-                candidates.append(((*n,h),distance*world.planning_penalty(max(0.,min(gap(c),gap(n))-world.radius))))
-        if spin(c):
-            for sign in (-1,1):
-                hh=(h+sign)%8
-                if free(c,hh):candidates.append(((*c,hh),.60))
+                cost=distance*world.planning_penalty(max(0.,min(gap(c),gap(n))-world.radius))
+                candidates.append(((*n,hh),cost+.60*abs(turn)))
         for successor,step in candidates:
             candidate=g+step
             if candidate<costs.get(successor,float('inf')):
@@ -261,11 +309,8 @@ def route(world,start,goal):
         count=max(1,math.ceil(math.dist(a,b)/(world.resolution/2)))
         if all(pose_gap(a[0]+(b[0]-a[0])*i/count,a[1]+(b[1]-a[1])*i/count,h)>=margin for i in range(count+1)):
             points.pop(1)
-    world.route_backend='orientation_grid_forward_spin'
     world.route_expanded_states=expanded
-    if world.robot['dual_ackermann'].get('continuous_turns',False):
-        points=_round_oriented_route(world,points)
-        world.route_backend='orientation_grid_forward_rolling'
-        if not getattr(world,'_connecting_forward_start',False):
-            points=connect_forward_start(world,start,points)
+    points=_round_oriented_route(world,points)
+    world.route_backend='orientation_grid_forward_rolling'
+    points=connect_forward_start(world,start,points)
     return points

@@ -1,4 +1,5 @@
 <launch>
+  <arg name="python_prefix" default="" />
   <!-- Current FW-mini hardware default: confirmed gear 6, symmetric 4WS. -->
   <arg name="ctrl_gear" default="6" />
   <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann.yaml" />
@@ -14,10 +15,19 @@
   <arg name="speed_limit" default="0.18" />
   <arg name="bridge_output" default="$(env HOME)/neupan_hardware_results" />
   <arg name="use_rviz" default="false" />
+  <arg name="aligned_2861" default="false" />
   <arg name="start_planner" default="true" />
   <arg name="external_path_timeout" default="0.0" />
   <group if="$(arg start_planner)">
-    <include file="$(find neupan_cpp_ros1)/launch/neupan_cpp_ros1.launch">
+    <node if="$(arg aligned_2861)" pkg="neupan_cpp_ros1" name="neupan_node" type="fw_mini_2861.py"
+          output="screen" required="true" launch-prefix="$(arg python_prefix)">
+      <param name="config_file" value="$(arg config_file)" />
+      <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
+      <param name="speed_limit" value="$(arg speed_limit)" />
+      <remap from="scan" to="$(arg scan_topic)" />
+      <remap from="cmd" to="$(arg command_topic)" />
+    </node>
+    <include unless="$(arg aligned_2861)" file="$(find neupan_cpp_ros1)/launch/neupan_cpp_ros1.launch">
       <arg name="config_file" value="$(arg config_file)" />
       <arg name="dune_checkpoint" value="$(arg dune_checkpoint)" />
       <arg name="map_frame" value="$(arg map_frame)" />
@@ -37,7 +47,7 @@
       <arg name="external_path_timeout" value="$(arg external_path_timeout)" />
     </include>
   </group>
-  <node pkg="neupan_cpp_ros1" type="fw_mini_hardware_bridge.py" name="fw_mini_bridge" output="screen" required="true">
+  <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fw_mini_hardware_bridge.py" name="fw_mini_bridge" output="screen" required="true">
     <param name="config_file" value="$(arg config_file)" />
     <param name="ctrl_gear" type="int" value="$(arg ctrl_gear)" />
     <param name="base_frame" value="$(arg base_frame)" />

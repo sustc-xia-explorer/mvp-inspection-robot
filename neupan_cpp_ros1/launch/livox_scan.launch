@@ -1,23 +1,28 @@
 <launch>
   <!-- Requires calibrated cloud->target TF and a ground-aligned target frame. -->
+  <arg name="node_name" default="neupan_cloud_to_scan" />
+  <arg name="scan_topic" default="/scan" />
   <arg name="cloud_topic" default="/neupan/obstacle_cloud" />
   <arg name="target_frame" default="base_link" />
+  <arg name="range_min" default="0.05" />
+  <arg name="range_max" default="10.0" />
   <arg name="min_height" default="0.03" />
   <arg name="max_height" default="1.00" />
   <node pkg="pointcloud_to_laserscan" type="pointcloud_to_laserscan_node"
-        name="neupan_cloud_to_scan" output="screen">
+        name="$(arg node_name)" output="screen" required="true">
     <remap from="cloud_in" to="$(arg cloud_topic)" />
-    <remap from="scan" to="/scan" />
+    <remap from="scan" to="$(arg scan_topic)" />
     <param name="target_frame" value="$(arg target_frame)" />
     <param name="transform_tolerance" value="0.05" />
     <param name="min_height" value="$(arg min_height)" />
     <param name="max_height" value="$(arg max_height)" />
-    <param name="angle_min" value="-3.1415926" />
-    <param name="angle_max" value="3.1415926" />
-    <param name="angle_increment" value="0.008726646" />
+    <param name="angle_min" value="-3.141592653589793" />
+    <param name="angle_max" value="3.141592653589793" />
+    <!-- Float32 limits include both signed pi returns. Keep +pi in bin 719. -->
+    <param name="angle_increment" value="0.00872665" />
     <param name="scan_time" value="0.1" />
-    <param name="range_min" value="0.02" />
-    <param name="range_max" value="8.0" />
+    <param name="range_min" type="double" value="$(arg range_min)" />
+    <param name="range_max" type="double" value="$(arg range_max)" />
     <param name="use_inf" value="true" />
   </node>
 </launch>

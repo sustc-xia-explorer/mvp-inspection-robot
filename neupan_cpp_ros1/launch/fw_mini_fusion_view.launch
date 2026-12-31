@@ -1,0 +1,26 @@
+<launch>
+  <!-- Standalone, read-only. No CAN, bridge, planner or command publishers. -->
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann.yaml" />
+  <arg name="rviz" default="true" />
+  <arg name="stationary_view" default="false" doc="Skip localization only on a motionless bench" />
+  <include file="$(find livox_ros_driver2)/launch_ROS1/msg_MID360s.launch">
+    <arg name="xfer_format" value="1" />
+    <arg name="multi_topic" value="0" />
+    <arg name="publish_freq" value="10.0" />
+  </include>
+  <include file="$(find neupan_cpp_ros1)/launch/fw_mini_tf.launch" />
+  <include file="$(find neupan_cpp_ros1)/launch/fw_mini_livox_filter.launch" />
+  <include unless="$(arg stationary_view)" file="$(find neupan_cpp_ros1)/launch/fw_mini_fastlio.launch" />
+  <include file="$(find neupan_cpp_ros1)/launch/fw_mini_fusion.launch">
+    <arg name="stationary_view" value="$(arg stationary_view)" />
+  </include>
+  <include file="$(find neupan_cpp_ros1)/launch/livox_scan.launch">
+    <arg name="cloud_topic" value="/neupan/fused_cloud" />
+  </include>
+  <include file="$(find neupan_cpp_ros1)/launch/fw_mini_confirmation.launch">
+    <arg name="config_file" value="$(arg config_file)" />
+    <arg name="fixed_frame" value="$(eval 'base_link' if arg('stationary_view') else 'map')" />
+  </include>
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="fw_mini_fusion_rviz"
+        args="-d $(find neupan_cpp_ros1)/rviz/fw_mini_fusion.rviz" required="true" />
+</launch>

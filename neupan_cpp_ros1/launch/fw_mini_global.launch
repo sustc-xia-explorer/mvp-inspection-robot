@@ -1,4 +1,5 @@
 <launch>
+  <arg name="python_prefix" default="" />
   <!-- Sensor/global navigation only. Does not launch a CAN driver or bridge. -->
   <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann_navigation.yaml" />
   <arg name="mapping_config" default="$(find neupan_cpp_ros1)/config/fw_mini_global_map.yaml" />
@@ -15,7 +16,7 @@
   <arg name="path_topic" default="/initial_path" />
   <arg name="map_output" default="$(env HOME)/neupan_maps/2d" />
   <arg name="map_3d_output" default="$(env HOME)/neupan_maps/3d" />
-  <node if="$(eval arg('start_mapper') and arg('map_file') == '')" pkg="neupan_cpp_ros1" type="fastlio_grid_map.py" name="fastlio_grid_map" output="screen" required="true">
+  <node if="$(eval arg('start_mapper') and arg('map_file') == '')" launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fastlio_grid_map.py" name="fastlio_grid_map" output="screen" required="true">
     <rosparam command="load" file="$(arg mapping_config)" />
     <param name="map_frame" value="$(arg map_frame)" />
     <param name="base_frame" value="$(arg base_frame)" />
@@ -26,7 +27,7 @@
     <remap from="map" to="$(arg map_topic)" />
     <remap from="diagnostics" to="/fw_mini/map_diagnostics" />
   </node>
-  <node if="$(eval arg('map_file') != '')" pkg="neupan_cpp_ros1" type="saved_map_navigation.py" name="fw_mini_saved_map" output="screen" required="true">
+  <node if="$(eval arg('map_file') != '')" launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="saved_map_navigation.py" name="fw_mini_saved_map" output="screen" required="true">
     <param name="map_file" value="$(arg map_file)" />
     <param name="map_frame" value="$(arg map_frame)" />
     <param name="base_frame" value="$(arg base_frame)" />
@@ -39,7 +40,7 @@
     <remap from="emergency_stop" to="/neupan_emergency_stop" />
     <remap from="diagnostics" to="/fw_mini/localization_diagnostics" />
   </node>
-  <node pkg="neupan_cpp_ros1" type="fw_mini_global_planner.py" name="fw_mini_global_planner" output="screen" required="true">
+  <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fw_mini_global_planner.py" name="fw_mini_global_planner" output="screen" required="true">
     <rosparam command="load" file="$(arg global_config)" />
     <param name="config_file" value="$(arg config_file)" />
     <param name="map_frame" value="$(arg map_frame)" />

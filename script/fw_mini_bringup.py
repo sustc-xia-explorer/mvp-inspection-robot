@@ -35,7 +35,8 @@ BAG_TOPICS = """/tf /tf_static /scan /Odometry /initial_path /neupan_goal
 /drive_motor_current_fb /error_fb /fw_mini/applied_cmd_vel
 /fw_mini/measured_cmd_vel /fw_mini/diagnostics /fw_mini/test_cmd
 /neupan/livox_filter_diagnostics /fw_mini/rotation_clearance
-/neupan_local_route /neupan/confirmed_obstacles /neupan_proximity_stop /fw_mini/proximity_guard_alive
+/neupan_local_route /neupan/confirmed_obstacles /neupan/pending_obstacles
+/neupan_proximity_stop /fw_mini/proximity_guard_alive
 /neupan/dynamic_prediction /neupan_plan
 /fw_mini/global_map /fw_mini/global_diagnostics /fw_mini/map_diagnostics
 /initialpose /fw_mini/localization_ready /fw_mini/localization_diagnostics""".split()
@@ -84,9 +85,16 @@ def arguments(argv=None):
     parser.add_argument("--dry-run", action="store_true", help="只打印流程，不加载环境、不运行命令、不写文件")
     parser.add_argument("--check-only", action="store_true", help="加载环境后只读检查文件、ROS包、CAN；不启动节点")
     parser.add_argument("--bridge-only", action="store_true", help="启动感知与底盘桥接，使用 /fw_mini/test_cmd，不启动规划器")
-    parser.add_argument("--perception-only", action="store_true", help="只启动雷达、TF、8m点云、FAST-LIO、扫描和可选RViz；不启动底盘/桥接/规划器")
+    perception = parser.add_mutually_exclusive_group()
+    perception.add_argument("--fusion", action="store_true", default=True,
+                            help="默认启用 360° 雷达、位姿历史与双超声波融合")
+    perception.add_argument("--lidar-only", dest="fusion", action="store_false",
+                            help="显式关闭融合，仅使用雷达，供独立排查")
+    parser.add_argument("--perception-only", action="store_true", help="只启动传感器、TF、FAST-LIO、默认融合、扫描、障碍点确认和可选RViz，不启动底盘/桥接/规划器")
     parser.add_argument("--global-navigation", action="store_true", help="启用FAST-LIO栅格地图和双阿克曼A*；局部规划仅接受有效全局路径")
     profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--aligned-2861", action="store_true",
+                          help="2861 专用运行环境，仅用于全局导航，驱动会上电，运动默认禁用")
     profiles.add_argument("--v11-f04", action="store_true",
                           help="采用 V11 F04 接口测试版，保留 V7 低速和底盘约束，未验证实车行驶")
     profiles.add_argument("--indoor-v7", action="store_true",
@@ -95,7 +103,7 @@ def arguments(argv=None):
     parser.add_argument("--map-2d-dir", type=Path, default=home / "neupan_maps/2d", help="建图模式保存二维PGM/YAML及配对元数据的目录")
     parser.add_argument("--map-3d-dir", type=Path, default=home / "neupan_maps/3d", help="建图模式保存配对三维PCD的目录")
     parser.add_argument("--can-interface", default="auto", help="auto 按 peak_usb 驱动选择，或显式指定 can0/can2")
-    parser.add_argument("--speed-limit", type=float, default=0.18, help="前进速度上限，m/s；默认按当前0.18m/s配置，规划器与桥接共用，不修改源YAML")
+    parser.add_argument("--speed-limit", type=float, default=None, help="前进速度上限，m/s；默认按当前0.18m/s配置，规划器与桥接共用，不修改源YAML")
     display = parser.add_mutually_exclusive_group()
     display.add_argument("--rviz", dest="rviz", action="store_true", help="打开硬件 RViz，需要 DISPLAY")
     display.add_argument("--no-rviz", dest="rviz", action="store_false", help="不打开 RViz")
@@ -123,7 +131,15 @@ def arguments(argv=None):
         opts.profile = INDOOR_V7_PROFILE
     elif opts.v11_f04:
         opts.profile = V11_F04_PROFILE
-    if not math.isfinite(opts.speed_limit) or not 0 < opts.speed_limit <= 0.18:
+    if opts.aligned_2861:
+        if not opts.global_navigation or opts.bridge_only or not opts.fusion:
+            parser.error("2861 要求全局规划、融合感知和原厂反馈")
+        if opts.speed_limit not in (None, .82):
+            parser.error("2861 固定使用已验证的速度上限 0.82 m/s")
+        opts.profile, opts.speed_limit = "sim/2861/2861.yaml", .82
+    elif opts.speed_limit is None:
+        opts.speed_limit = .18
+    elif not math.isfinite(opts.speed_limit) or not 0 < opts.speed_limit <= 0.18:
         parser.error("--speed-limit 必须大于0且不超过双阿克曼的0.18 m/s")
     if not math.isfinite(opts.timeout) or not 1 <= opts.timeout <= 300:
         parser.error("--timeout 必须在1～300秒之间")
@@ -138,17 +154,24 @@ def arguments(argv=None):
 
 def commands(opts, session, interface="<自动识别的PEAK接口>"):
     pkg = opts.package_root
-    return {
+    plan = {
         "livox": ["roslaunch", "livox_ros_driver2", "msg_MID360s.launch",
                   "xfer_format:=1", "multi_topic:=0", "publish_freq:=10.0"],
         "fastlio": ["roslaunch", "neupan_cpp_ros1", "fw_mini_fastlio.launch",
                     "save_pcd:=" + str(opts.save_pcd).lower()],
         "static_tf": ["roslaunch", "neupan_cpp_ros1", "fw_mini_tf.launch"],
         "cloud_filter": ["roslaunch", "neupan_cpp_ros1", "fw_mini_livox_filter.launch"],
-        "rviz": ["rosrun", "rviz", "rviz", "-d", str(pkg / "rviz/fw_mini_hardware.rviz"), "__name:=neupan_perception_rviz"],
+        "rviz": ["rosrun", "rviz", "rviz", "-d", str(pkg / ("rviz/fw_mini_fusion.rviz" if opts.fusion
+                                                    else "rviz/fw_mini_hardware.rviz")), "__name:=neupan_perception_rviz"],
+        "fusion": ["roslaunch", "neupan_cpp_ros1", "fw_mini_fusion.launch"],
         "scan": ["roslaunch", "neupan_cpp_ros1", "livox_scan.launch",
-                 "cloud_topic:=/neupan/obstacle_cloud", "target_frame:=base_link",
+                 ("cloud_topic:=/neupan/fused_cloud" if opts.fusion else "cloud_topic:=/neupan/obstacle_cloud"),
+                 "target_frame:=base_link",
                  "min_height:=0.03", "max_height:=1.00"],
+        "confirmation": ["roslaunch", "neupan_cpp_ros1", "fw_mini_confirmation.launch",
+                         "config_file:=" + str(pkg / opts.profile),
+                         "speed_limit:=" + str(opts.speed_limit),
+                         "fixed_frame:=" + ("camera_init" if opts.map_file else "map")],
         "global": ["roslaunch", "neupan_cpp_ros1", "fw_mini_global.launch",
                    "config_file:=" + str(pkg / opts.profile),
                    "map_output:=" + str(opts.map_2d_dir),
@@ -166,8 +189,16 @@ def commands(opts, session, interface="<自动识别的PEAK接口>"):
                      "command_topic:=" + ("/fw_mini/test_cmd" if opts.bridge_only else "/neupan_cmd_vel"),
                      "bridge_output:=" + str(session / "bridge"),
                      "use_rviz:=" + str(opts.rviz).lower()],
-        "record": ["rosbag", "record", "--lz4", "-O", str(session / "fw_mini.bag")] + BAG_TOPICS,
+        "record": ["rosbag", "record", "--lz4", "-O", str(session / "fw_mini.bag")] + BAG_TOPICS +
+                  (["/neupan/fused_cloud", "/neupan/ultrasonic_diagnostics", "/neupan/fusion_diagnostics"]
+                   if opts.fusion else []),
     }
+    if opts.aligned_2861:
+        prefix = str(opts.package_root.parent / "script/python_2861.sh")
+        for key in ("fusion", "global", "hardware"):
+            plan[key].append("python_prefix:=" + prefix)
+        plan["hardware"].append("aligned_2861:=true")
+    return plan
 
 
 def show_plan(opts):
@@ -177,10 +208,13 @@ def show_plan(opts):
     print("加载 %s，双阿克曼档6，X前进/w转向/vy=0，前进上限 %.3f m/s" %
           (opts.profile, opts.speed_limit))
     print("环境加载顺序：Noetic → ws_livox → mvp_ws → 本次 activate.bash")
-    sequence="ROS master → 记录 → MID360S → 安装TF → 8m原始点云过滤 → FAST-LIO → /scan"
+    sequence="ROS master → 记录 → MID360S → 安装TF → 10m原始点云过滤 → FAST-LIO → /scan"
+    if opts.fusion:
+        sequence = sequence.replace(" → /scan", " → 双超声波与雷达融合 → /scan")
     if opts.global_navigation:
         sequence += " → " + ("加载二维/三维地图、手动起点对齐/双阿克曼A*" if opts.map_file else "全局栅格地图/双阿克曼A*")
-    print("顺序："+sequence+(" → RViz" if opts.perception_only else " → PEAK CAN → 底盘 → NeuPAN/桥接"))
+    print("顺序："+sequence+(("" if opts.aligned_2861 else " → 障碍点确认")+(" → RViz" if opts.rviz else "")
+                            if opts.perception_only else " → PEAK CAN → 底盘 → NeuPAN/桥接"))
     print("CAN：感知模式不使用。" if opts.perception_only else "CAN：按 peak_usb 驱动识别，500000 bit/s；正常的已运行接口不重置。")
     print("FAST-LIO全量PCD积累：%s；rosbag/CSV按各自选项记录。" % ("开启" if opts.save_pcd else "关闭（导航默认）"))
     if opts.global_navigation:
@@ -188,6 +222,10 @@ def show_plan(opts):
               "配对地图保存：二维 %s；三维 %s；调用save_map同时导出。" % (opts.map_2d_dir, opts.map_3d_dir))
     print("感知模式不启动底盘、桥接或规划器。" if opts.perception_only else "底盘驱动会按原厂配置使能电机；桥接始终从禁用状态启动。")
     for name, cmd in commands(opts, opts.log_root / "startup_<时间>", opts.can_interface).items():
+        if name == "fusion" and not opts.fusion:
+            continue
+        if name == "confirmation" and (not opts.perception_only or opts.aligned_2861):
+            continue
         if name == "global" and not opts.global_navigation:
             continue
         if opts.perception_only and name in ("driver","hardware"):
@@ -270,6 +308,14 @@ def preflight(opts):
     if built_pkg and Path(built_pkg).resolve() != opts.package_root:
         raise BringupError("activate.bash 绑定了另一份源码：%s；请为本次源码重新编译。" % built_pkg)
     required = [opts.package_root / opts.profile, opts.package_root / "models/fw_mini.bin"]
+    if opts.perception_only:
+        required.append(opts.package_root / "launch/fw_mini_confirmation.launch")
+    if opts.fusion:
+        from scipy.spatial import cKDTree  # noqa: F401
+        required += [opts.package_root / f for f in (
+            "launch/fw_mini_fusion.launch", "launch/fw_mini_ultrasonic.launch",
+            "config/fw_mini_fusion.yaml", "config/fw_mini_ultrasonic.yaml",
+            "scripts/fw_mini_fusion.py", "scripts/fw_mini_ultrasonic_cloud.py")]
     if opts.global_navigation:
         import scipy.ndimage  # noqa: F401
         required += [opts.package_root / "launch/fw_mini_global.launch",
@@ -292,6 +338,8 @@ def preflight(opts):
     from roslib.packages import find_node
     if not find_node("neupan_cpp_ros1", "livox_local_filter_node"):
         raise BringupError("缺少近距点云节点；先用本次 tools/build_hardware.sh 重新编译。")
+    if opts.perception_only and not find_node("neupan_cpp_ros1", "neupan_confirmation_node"):
+        raise BringupError("缺少只读障碍点确认节点，请用 tools/build_hardware.sh 重新编译。")
     if not opts.bridge_only and not opts.perception_only:
         binary = os.environ.get("NEUPAN_OMNI_NODE_BINARY", "")
         if not binary or not Path(binary).is_file() or not os.access(binary, os.X_OK):
@@ -306,6 +354,13 @@ def preflight(opts):
     import tf2_ros  # noqa: F401
     if opts.rviz and not os.environ.get("DISPLAY"):
         raise BringupError("打开RViz需要图形桌面的DISPLAY；SSH终端可加 --no-rviz。")
+    if opts.aligned_2861:
+        from fw_mini_2861 import verify_installation
+        try:
+            verify_installation(opts.package_root, opts.package_root / opts.profile,
+                                opts.package_root / "models/fw_mini.bin")
+        except Exception as exc:
+            raise BringupError("2861 私有环境校验失败，未启动驱动 " + str(exc)) from exc
     return found
 
 
@@ -477,7 +532,7 @@ class Supervisor:
 
     def close(self):
         # Stop control before the driver. Keep recorder/master alive to capture shutdown.
-        preferred = ["hardware", "driver", "global", "rviz", "scan", "fastlio", "cloud_filter", "static_tf", "livox"]
+        preferred = ["hardware", "driver", "global", "rviz", "confirmation", "scan", "fusion", "fastlio", "cloud_filter", "static_tf", "livox"]
         # New mapping/localization helpers must not survive their supervisor.
         # Include future owned helpers too, always before recorder/master exit.
         order = preferred + [name for name in reversed(list(self.children))
@@ -553,6 +608,8 @@ class RosHealth:
         # Python object. FAST-LIO remains the full CustomMsg consumer.
         for topic, msg in (("/livox/lidar", rospy.AnyMsg), ("/livox/lidar_local", rospy.AnyMsg),
                            ("/neupan/obstacle_cloud", PointCloud2), ("/livox/imu", Imu),
+                           ("/neupan/confirmed_obstacles", PointCloud2),
+                           ("/neupan/fused_cloud", PointCloud2), ("/neupan/fusion_diagnostics", DiagnosticArray),
                            ("/cloud_registered_body", PointCloud2), ("/scan", LaserScan),
                            ("/ctrl_fb", ctrl_fb), ("/io_fb", io_fb),
                            ("/neupan_cmd_vel", Twist),
@@ -585,6 +642,9 @@ class RosHealth:
 
     def publishers(self, topic):
         return dict(self.master.getSystemState()[0]).get(topic, [])
+
+    def subscribed(self, node, topic):
+        return node in dict(self.master.getSystemState()[1]).get(topic, [])
 
     def node(self, name):
         try:
@@ -643,6 +703,9 @@ class RosHealth:
 
 
 def no_other_control(health, opts):
+    if not opts.perception_only and not opts.bridge_only and (
+            health.node("/neupan_confirmation") or health.publishers("/neupan/confirmed_obstacles")):
+        raise BringupError("已有障碍点确认发布者，请先关闭独立确认窗口，避免与导航重复发布。")
     for name in ("/fw_mini_bridge", "/neupan_node"):
         if health.node(name):
             raise BringupError("已有 %s；请先退出旧规划/桥接启动，避免两个控制入口。" % name)
@@ -692,7 +755,7 @@ def bringup(opts, manager, health, interface):
     manager.wait("现有两条安装TF可用、数值不变", lambda:
                  all(health.existing_static(*edge) for edge in transforms), opts.timeout)
     component(manager, health, plan, "cloud_filter", "/neupan_livox_filter", "/neupan/obstacle_cloud")
-    manager.wait("8m局部原始点云及FAST-LIO输入持续更新", lambda:
+    manager.wait("10m局部原始点云及FAST-LIO输入持续更新", lambda:
                  health.fresh("/neupan/obstacle_cloud", frame="base_link") and
                  health.fresh("/livox/lidar_local", age=1), opts.timeout)
     if "cloud_filter" in manager.reused:
@@ -708,13 +771,30 @@ def bringup(opts, manager, health, interface):
     if "fastlio" in manager.reused:
         if health.param("/pcd_save/pcd_save_en") is not opts.save_pcd:
             raise BringupError("已运行FAST-LIO的PCD保存开关与本次要求不同；参数只在启动时读取，请先停止旧FAST-LIO再重启。")
-        if health.param("/common/lid_topic") != "/livox/lidar_local" or health.param("/preprocess/blind") != .05:
-            raise BringupError("已运行FAST-LIO仍使用旧输入/盲区，请停止后按新流程启动。")
+        if (health.param("/common/lid_topic") != "/livox/lidar_local" or
+                health.param("/preprocess/blind") != .05 or health.param("/mapping/det_range") != 10.):
+            raise BringupError("已运行FAST-LIO仍使用旧输入或量程，请停止后按新流程启动。")
+    if opts.fusion:
+        if opts.aligned_2861 and (health.publishers("/neupan/ultrasonic_diagnostics") or
+                                  health.publishers("/neupan/fused_cloud") or health.publishers("/scan")):
+            raise BringupError("2861 需要独占的融合感知入口，请先关闭已有的感知进程。")
+        if health.publishers("/neupan/ultrasonic_diagnostics"):
+            plan["fusion"].append("receiver:=false")
+        component(manager, health, plan, "fusion", "/fw_mini_fusion", "/neupan/fused_cloud")
+        def fusion_ready():
+            msg = health.sample("/neupan/fusion_diagnostics")[0]
+            return (health.fresh("/neupan/fused_cloud", frame="base_link") and
+                    health.fresh("/neupan/fusion_diagnostics") and msg is not None and msg.status and
+                    msg.status[0].level == 0 and not health.param("/fw_mini_fusion/stationary_view", True))
+        manager.wait("360°雷达、双超声波与按帧定位 TF 就绪", fusion_ready, opts.timeout)
     component(manager, health, plan, "scan", "/neupan_cloud_to_scan", "/scan")
     # Lazy pointcloud_to_laserscan needs a /scan subscriber; RosHealth supplies it.
     manager.wait("/scan 持续更新，frame=base_link", lambda: health.fresh("/scan", frame="base_link"), opts.timeout)
     if "scan" in manager.reused:
-        for key, expected in (("target_frame", "base_link"), ("min_height", .03), ("max_height", 1.), ("range_min", .02), ("range_max", 8.)):
+        source = "/neupan/fused_cloud" if opts.fusion else "/neupan/obstacle_cloud"
+        if not health.subscribed("/neupan_cloud_to_scan", source):
+            raise BringupError("已运行扫描节点未订阅本次选择的 " + source)
+        for key, expected in (("target_frame", "base_link"), ("min_height", .03), ("max_height", 1.), ("range_min", .05), ("range_max", 10.)):
             if health.param("/neupan_cloud_to_scan/" + key) != expected:
                 raise BringupError("已运行扫描转换的 %s 与本次设置不同，请先退出旧转换节点。" % key)
     if opts.global_navigation:
@@ -734,10 +814,25 @@ def bringup(opts, manager, health, interface):
             manager.say("已加载二维和三维地图；先用RViz 2D Pose Estimate标注位置与车头方向，再选目标。")
         else:
             manager.say("save_map同时保存二维到 %s、三维到 %s。" % (opts.map_2d_dir, opts.map_3d_dir))
+    if opts.perception_only and opts.aligned_2861:
+        if opts.rviz:
+            manager.start("rviz", plan["rviz"])
+        manager.say("2861 感知、定位和全局地图已就绪。未配置 CAN，未启动底盘、运动桥接或局部规划器。")
+        return
     if opts.perception_only:
+        if health.node("/neupan_confirmation") or health.publishers("/neupan/confirmed_obstacles"):
+            if (health.publishers("/neupan/confirmed_obstacles") != ["/neupan_confirmation"] or
+                    health.param("/neupan_confirmation/map_frame") != pose_frame or
+                    health.param("/neupan_confirmation/config_file") != str(opts.package_root / opts.profile) or
+                    health.param("/neupan_confirmation/forward_speed_limit") != opts.speed_limit):
+                raise BringupError("已有确认节点与本次感知参数不一致，请先退出旧查看器。")
+        component(manager, health, plan, "confirmation", "/neupan_confirmation", "/neupan/confirmed_obstacles")
+        manager.wait("障碍点确认结果持续更新", lambda:
+                     health.fresh("/neupan/confirmed_obstacles", frame=pose_frame), opts.timeout)
         if opts.rviz:
             manager.start("rviz",plan["rviz"])
-        manager.say("感知就绪：只运行雷达、现有TF、8m点云、FAST-LIO和扫描；未启动CAN底盘、规划器或桥接。")
+        sensor = "雷达与双超声波融合" if opts.fusion else "单雷达"
+        manager.say(f"{sensor}感知就绪。红色为确认点，黄色为待确认点。未启动底盘、规划器或桥接。")
         manager.say("日志："+str(manager.session))
         return
     driver_running = health.node("/yhs_can_control_node") or bool(health.publishers("/ctrl_fb"))
@@ -769,7 +864,7 @@ def bringup(opts, manager, health, interface):
     manager.say("就绪：%s，CAN=%s，控制档6，反馈档=%s，上限=%.3f m/s。" %
                 (getattr(opts, "profile_name", opts.profile),
                  interface, ctrl.ctrl_fb_gear, opts.speed_limit))
-    manager.say("6档采用真实ctrl_fb执行反馈；需原地转向时，停稳并检查车尾扫掠空间，再调用 /fw_mini_bridge/allow_rotation。")
+    manager.say("6档采用真实 ctrl_fb 执行反馈。原地转向已禁用，大角度转向需要可滚动路径。")
     manager.say("反馈：遥控接管=%s，物理急停=%s；桥接保持 DISABLED。" % (io.io_fb_joypad_ctrl, io.io_fb_estop))
     manager.say("日志/配置/bag：" + str(manager.session))
     manager.say("现场检查后另开终端 source %s；使能由操作者手动调用 /fw_mini_bridge/enable。" % opts.activate)
@@ -783,6 +878,13 @@ def monitor(manager, health, opts):
     while True:
         manager.check()
         topics=["/scan","/cloud_registered_body","/neupan/obstacle_cloud","/livox/lidar_local"]
+        if opts.perception_only and not opts.aligned_2861:
+            topics.append("/neupan/confirmed_obstacles")
+        if opts.fusion:
+            topics += ["/neupan/fused_cloud","/neupan/fusion_diagnostics"]
+            msg = health.sample("/neupan/fusion_diagnostics")[0]
+            if (not opts.perception_only or opts.aligned_2861) and (not msg or not msg.status or msg.status[0].level != 0):
+                raise BringupError("融合感知缺少同步 TF 或有效超声波数据，结束本次启动。")
         if opts.global_navigation:
             topics += ["/fw_mini/global_map", "/fw_mini/global_diagnostics"]
         if not opts.perception_only:
@@ -818,7 +920,9 @@ def main(argv=None):
             env = load_environment(opts)
             env["_FW_MINI_STARTUP_ENV"] = marker
             # Re-exec so Python and the dynamic loader see ROS PYTHONPATH/LD_LIBRARY_PATH.
-            os.execve(sys.executable, [sys.executable, marker] + list(sys.argv[1:] if argv is None else argv), env)
+            interpreter = (str(Path(marker).parent / "python_2861.sh")
+                           if opts.aligned_2861 else sys.executable)
+            os.execve(interpreter, [interpreter, marker] + list(sys.argv[1:] if argv is None else argv), env)
         packages = preflight(opts)
         interface = None if opts.perception_only else peak_interface(opts.can_interface)
         state = None if opts.perception_only else can_state(interface)

@@ -78,8 +78,8 @@ class NeuPANNode {
     pnh_.param("marker_z", marker_z_, 0.3);
     pnh_.param("scan_angle_min", scan_angle_min_, -3.141593);
     pnh_.param("scan_angle_max", scan_angle_max_, 3.141593);
-    pnh_.param("scan_range_min", scan_range_min_, 0.02);
-    pnh_.param("scan_range_max", scan_range_max_, 8.0);
+    pnh_.param("scan_range_min", scan_range_min_, 0.05);
+    pnh_.param("scan_range_max", scan_range_max_, 10.0);
     pnh_.param("scan_downsample", scan_downsample_, 1);
     pnh_.param("flip_angle", flip_angle_, false);
     pnh_.param("include_initial_path_direction", include_initial_path_direction_, false);
@@ -122,6 +122,25 @@ class NeuPANNode {
     const auto& config=planner_->config();
     confirm_obstacles_=planner_->isDualAckermann() && config.local_avoidance.enabled;
     obstacle_evidence_.configure(config.length,config.width,config.collision_threshold,config.max_speed(0));
+    if (confirm_obstacles_) {
+      confirmed_points_pub_=nh_.advertise<sensor_msgs::PointCloud2>("/neupan/confirmed_obstacles",1);
+      pending_points_pub_=nh_.advertise<sensor_msgs::PointCloud2>("/neupan/pending_obstacles",1);
+    }
+    scan_sub_ = nh_.subscribe<sensor_msgs::LaserScan>(
+        "/scan", 1, &NeuPANNode::scanCallbackRos, this,
+        ros::TransportHints().tcpNoDelay());
+    if (confirm_obstacles_)
+      support_cloud_sub_=nh_.subscribe<sensor_msgs::PointCloud2>("/neupan/obstacle_cloud",1,
+          [this](const sensor_msgs::PointCloud2::ConstPtr& cloud) {
+            support_clouds_.push_back(cloud);while (support_clouds_.size()>4) support_clouds_.pop_front();
+          },ros::VoidConstPtr(),ros::TransportHints().tcpNoDelay());
+#ifdef NEUPAN_CONFIRMATION_ONLY
+    // No motion publisher, goals, bridge, control timer or optimization loop.
+    if (!confirm_obstacles_) throw std::runtime_error("Selected profile disables obstacle confirmation");
+    timer_=nh_.createTimer(ros::Duration(.02), &NeuPANNode::confirmationTick, this);
+    ROS_INFO("Read-only obstacle confirmation, profile %s, stationary protection gap %.3f m",
+             config_file.c_str(),obstacle_evidence_.protectedGap());
+#else
     neupan::ExecutionFeedback::Options feedback_options;
     feedback_options.linear_tolerance=feedback_linear_tolerance_;
     feedback_options.angular_tolerance=feedback_angular_tolerance_;
@@ -135,8 +154,6 @@ class NeuPANNode {
     ref_state_pub_ = nh_.advertise<nav_msgs::Path>("/neupan_ref_state", 1);
     ref_path_pub_ = nh_.advertise<nav_msgs::Path>("/neupan_initial_path", 1);
     local_route_pub_ = nh_.advertise<nav_msgs::Path>("/neupan_local_route", 1);
-    if (confirm_obstacles_)
-      confirmed_points_pub_=nh_.advertise<sensor_msgs::PointCloud2>("/neupan/confirmed_obstacles",1);
     if (config.dynamic_avoidance.enabled) {
       forecast_pub_=nh_.advertise<visualization_msgs::MarkerArray>("/neupan/dynamic_prediction",1);
       motion_observer_=std::make_unique<neupan::DynamicPrediction>(config.dynamic_avoidance);
@@ -153,14 +170,6 @@ class NeuPANNode {
     status_pub_=nh_.advertise<visualization_msgs::Marker>("/neupan/avoidance_status",1);
     arrive_pub_ = nh_.advertise<std_msgs::Bool>("/neupan_arrive", 1);
     diag_pub_ = nh_.advertise<diagnostic_msgs::DiagnosticArray>("/neupan_diagnostics", 1);
-    scan_sub_ = nh_.subscribe<sensor_msgs::LaserScan>(
-        "/scan", 1, &NeuPANNode::scanCallbackRos, this,
-        ros::TransportHints().tcpNoDelay());
-    if (confirm_obstacles_)
-      support_cloud_sub_=nh_.subscribe<sensor_msgs::PointCloud2>("/neupan/obstacle_cloud",1,
-          [this](const sensor_msgs::PointCloud2::ConstPtr& cloud) {
-            support_clouds_.push_back(cloud);while (support_clouds_.size()>4) support_clouds_.pop_front();
-          },ros::VoidConstPtr(),ros::TransportHints().tcpNoDelay());
     path_sub_ = nh_.subscribe("/initial_path", 1, &NeuPANNode::pathCallbackRos, this);
     if (external_path_timeout_ == 0.0) {
       waypoints_sub_ = nh_.subscribe("/neupan_waypoints", 1, &NeuPANNode::waypointsCallbackRos, this);
@@ -208,13 +217,34 @@ class NeuPANNode {
     timer_ = nh_.createTimer(ros::Duration(1.0 / rate), &NeuPANNode::timerCallback, this);
     ROS_INFO("neupan_cpp ROS1 ready (%s, config: %s)",
              neupan::kinematicsName(planner_->robot().kinematics), config_file.c_str());
+#endif
   }
 
   ~NeuPANNode() {
-    vel_pub_.publish(geometry_msgs::Twist());
+    if (vel_pub_) vel_pub_.publish(geometry_msgs::Twist());
   }
 
  private:
+#ifdef NEUPAN_CONFIRMATION_ONLY
+  void confirmationTick(const ros::TimerEvent&) {
+    const auto pose=lookupPose(map_frame_,base_frame_);
+    have_state_=pose.has_value();
+    if (pose) {
+      robot_state_=*pose;
+      processPendingScans();
+    }
+    if (!last_scan_time_.isZero() && (!have_state_ || scanIsStale())) {
+      obstacle_evidence_.reset();
+      scan_seen_=false;
+      obstacle_points_.resize(2,0);
+      pending_points_.resize(2,0);
+      // Explicitly clear both displays. Loss of data is not a clear path.
+      publishEvidenceCloud(confirmed_points_pub_,obstacle_points_);
+      publishEvidenceCloud(pending_points_pub_,pending_points_);
+      last_scan_time_=ros::Time();
+    }
+  }
+#endif
   void scanCallbackRos(const sensor_msgs::LaserScan::ConstPtr& msg) { scanCallback(*msg); }
   void pathCallbackRos(const nav_msgs::Path::ConstPtr& msg) { pathCallback(*msg); }
   void waypointsCallbackRos(const nav_msgs::Path::ConstPtr& msg) { waypointsCallback(*msg); }
@@ -761,6 +791,7 @@ class NeuPANNode {
 
     if (xs.empty()) {
       obstacle_points_.resize(2, 0);
+      pending_points_.resize(2,0);
       if (confirm_obstacles_) obstacle_evidence_.update(obstacle_points_,robot_state_,last_scan_time_.toSec());
       publishConfirmedPoints();
       return;
@@ -779,24 +810,39 @@ class NeuPANNode {
           speed*(config.dual.reaction_time+.3));
     }
     obstacle_points_ = confirm_obstacles_ ?
-        obstacle_evidence_.update(pts,robot_state_,last_scan_time_.toSec(),spatial_support) : std::move(pts);
+        obstacle_evidence_.update(pts,robot_state_,last_scan_time_.toSec(),spatial_support,
+                                  &pending_points_)
+        : std::move(pts);
     publishConfirmedPoints();
+  }
+
+  void publishEvidenceCloud(const ros::Publisher& pub, const neupan::Mat2X& points) const {
+    sensor_msgs::PointCloud2 cloud;
+    cloud.header.frame_id=map_frame_;
+    cloud.header.stamp=last_scan_time_;
+    sensor_msgs::PointCloud2Modifier fields(cloud);
+    fields.setPointCloud2Fields(3,"x",1,sensor_msgs::PointField::FLOAT32,
+        "y",1,sensor_msgs::PointField::FLOAT32,"z",1,sensor_msgs::PointField::FLOAT32);
+    fields.resize(points.cols());
+    cloud.height=1;
+    cloud.width=points.cols();
+    cloud.row_step=cloud.point_step*cloud.width;
+    cloud.is_dense=true;
+    if (points.cols()) {
+      sensor_msgs::PointCloud2Iterator<float> x(cloud,"x"),y(cloud,"y"),z(cloud,"z");
+      for (int i=0;i<points.cols();++i,++x,++y,++z) {
+        *x=points(0,i);*y=points(1,i);*z=0.f;
+      }
+    }
+    pub.publish(cloud);
   }
 
   void publishConfirmedPoints() {
     if (!confirm_obstacles_) return;
-    // The exact 2-D point set used by PAN and reference repair. Unlike DUNE
-    // markers this is not truncated to dune_max_num; Z is only a zero plane.
-    sensor_msgs::PointCloud2 cloud;cloud.header.frame_id=map_frame_;cloud.header.stamp=last_scan_time_;
-    sensor_msgs::PointCloud2Modifier fields(cloud);
-    fields.setPointCloud2Fields(3,"x",1,sensor_msgs::PointField::FLOAT32,
-        "y",1,sensor_msgs::PointField::FLOAT32,"z",1,sensor_msgs::PointField::FLOAT32);
-    fields.resize(obstacle_points_.cols());cloud.is_dense=true;
-    sensor_msgs::PointCloud2Iterator<float> x(cloud,"x"),y(cloud,"y"),z(cloud,"z");
-    for (int i=0;i<obstacle_points_.cols();++i,++x,++y,++z) {
-      *x=obstacle_points_(0,i);*y=obstacle_points_(1,i);*z=0.f;
-    }
-    confirmed_points_pub_.publish(cloud);
+    // Exact 2-D input to PAN before DUNE decimation. Do not fabricate height.
+    publishEvidenceCloud(confirmed_points_pub_,obstacle_points_);
+    if (pending_points_pub_.getNumSubscribers())
+      publishEvidenceCloud(pending_points_pub_,pending_points_);
   }
 
   std::vector<bool> supportedScanBins(const sensor_msgs::LaserScan& scan,double increment) {
@@ -1179,6 +1225,8 @@ class NeuPANNode {
   neupan::Vec3 robot_state_ = neupan::Vec3::Zero();
   bool have_state_ = false;
   neupan::Mat2X obstacle_points_ = neupan::Mat2X(2, 0);
+  neupan::Mat2X pending_points_=neupan::Mat2X(2,0);
+  ros::Publisher pending_points_pub_;
   bool confirm_obstacles_=false;
   neupan::ObstacleEvidence obstacle_evidence_;
   neupan::ProximityStop proximity_stop_;
@@ -1197,7 +1245,11 @@ class NeuPANNode {
 };
 
 int main(int argc, char** argv) {
+#ifdef NEUPAN_CONFIRMATION_ONLY
+  ros::init(argc, argv, "neupan_confirmation");
+#else
   ros::init(argc, argv, "neupan_node");
+#endif
   try {
     NeuPANNode node;
     ros::spin();

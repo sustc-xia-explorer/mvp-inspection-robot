@@ -1,0 +1,15 @@
+<launch>
+  <!-- Uses the receiver's diagnostic stream only, never opens the USB port. -->
+  <arg name="config" default="$(find neupan_cpp_ros1)/config/fw_mini_ultrasonic.yaml" />
+  <arg name="diagnostics_topic" default="/neupan/ultrasonic_diagnostics" />
+  <arg name="rviz" default="true" />
+  <node pkg="neupan_cpp_ros1" type="fw_mini_ultrasonic_view.py"
+        name="fw_mini_ultrasonic_view" output="screen" required="true">
+    <rosparam command="load" file="$(arg config)" />
+    <remap from="~diagnostics" to="$(arg diagnostics_topic)" />
+    <remap from="~full_cloud" to="/neupan/ultrasonic_full_cloud" />
+    <remap from="~markers" to="/neupan/ultrasonic_view" />
+  </node>
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="fw_mini_ultrasonic_rviz"
+        args="-d $(find neupan_cpp_ros1)/rviz/fw_mini_ultrasonic.rviz" required="true" />
+</launch>

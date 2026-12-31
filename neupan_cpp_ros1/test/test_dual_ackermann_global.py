@@ -25,10 +25,12 @@ class OrientationSearchTest(unittest.TestCase):
             self.assertGreater(w.route_expanded_states,0)
             self.assertLess(max(abs(q[1]) for q in p),.06)
 
-    def test_front_scan_does_not_synthesize_rear_returns(self):
+    def test_fw_mini_overrides_legacy_front_only_sensor(self):
         with tempfile.TemporaryDirectory() as tmp:
             w=self.world(tmp);_,points=w.scan([0.,0.,0.]);self.assertTrue(points)
-            self.assertTrue(all(p[0]>=.225-1e-8 for p in points))
+            self.assertEqual(w.config['sensor']['range_max'],10.)
+            self.assertTrue(any(p[0]<0. for p in points))
+            self.assertTrue(any(p[0]>0. for p in points))
 
     def open_world(self,tmp,obstacles=None):
         mp=Path(tmp)/'map.yaml';sp=Path(tmp)/'scenario.yaml'
@@ -45,17 +47,11 @@ class OrientationSearchTest(unittest.TestCase):
             self.assertEqual(p[-1],(0.,1.5))
             self.assertTrue(all(w.segment_free(a,b) for a,b in zip(p,p[1:])))
 
-    def test_blocked_sideways_start_uses_only_a_large_reorientation(self):
+    def test_blocked_sideways_start_cannot_fall_back_to_spin(self):
         with tempfile.TemporaryDirectory() as tmp:
             obstacle=dict(shape=dict(type='rectangle',length=.24,width=2.2),pose=dict(x=0.,y=0.,yaw=0.))
-            w=self.open_world(tmp,[obstacle]);s=[-.75,.1,0.];p=w.route(s,[.75,.1])
-            angle=math.atan2(p[1][1]-s[1],p[1][0]-s[0])
-            self.assertGreater(abs(angle),math.radians(100.))
-            # This connector checks the actual oriented rectangle. An all-yaw
-            # circle is intentionally more conservative than rolling motion.
-            for i,q in enumerate(p):
-                a,b=p[max(0,i-1)],p[min(len(p)-1,i+1)]
-                yaw=math.atan2(b[1]-a[1],b[0]-a[0])
-                self.assertGreaterEqual(w.clearance([*q,yaw]),w.margin-.01)
+            w=self.open_world(tmp,[obstacle])
+            with self.assertRaisesRegex(ValueError,'forward start connector'):
+                w.route([-.75,.1,0.],[.75,.1])
 
 if __name__=='__main__':unittest.main()

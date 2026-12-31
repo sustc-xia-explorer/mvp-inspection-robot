@@ -27,7 +27,7 @@ class LivoxLocalFilter {
     pnh_.param<std::string>("target_frame", target_, "base_link");
     pnh_.param<std::string>("body_frame", body_, "body");
     pnh_.param("sensor_min_range", min_, 0.05);
-    pnh_.param("max_range", max_, 8.0);
+    pnh_.param("max_range", max_, 10.0);
     pnh_.param("obstacle_min_clearance", obstacle_min_clearance_, 0.0);
     pnh_.param("self_filter", self_, true);
     pnh_.param("ground_filter", ground_, true);

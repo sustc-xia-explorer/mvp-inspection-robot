@@ -1,0 +1,66 @@
+Panels:
+  - Class: rviz/Displays
+    Name: Displays
+    Property Tree Widget:
+      Expanded:
+        - /Global Options1
+        - /Ultrasonic hits1
+      Splitter Ratio: 0.48
+    Tree Height: 710
+Visualization Manager:
+  Class: ""
+  Enabled: true
+  Global Options:
+    Background Color: 21; 31; 44
+    Fixed Frame: base_link
+    Frame Rate: 10
+  Name: root
+  Displays:
+    - Class: rviz/Grid
+      Name: Grid (50 cm)
+      Enabled: true
+      Cell Size: 0.5
+      Plane Cell Count: 32
+      Color: 101; 130; 156
+      Alpha: 0.32
+      Reference Frame: base_link
+    - Class: rviz/MarkerArray
+      Name: Body and range labels
+      Enabled: true
+      Marker Topic: /neupan/ultrasonic_view
+      Queue Size: 2
+    - Class: rviz/PointCloud2
+      Name: Ultrasonic hits
+      Enabled: true
+      Topic: /neupan/ultrasonic_full_cloud
+      Position Transformer: XYZ
+      Color Transformer: FlatColor
+      Color: 255; 180; 20
+      Style: Points
+      Size (m): 0.055
+      Size (Pixels): 18
+      Alpha: 1
+      Decay Time: 0
+      Queue Size: 2
+      Selectable: true
+  Tools:
+    - Class: rviz/MoveCamera
+    - Class: rviz/Select
+    - Class: rviz/Measure
+  Views:
+    Current:
+      Class: rviz/TopDownOrtho
+      Name: Front to right
+      Target Frame: base_link
+      Angle: 0
+      Scale: 105
+      X: 0
+      Y: 0
+    Saved: null
+Window Geometry:
+  Width: 1350
+  Height: 830
+  Hide Left Dock: false
+  Hide Right Dock: true
+  X: 165
+  Y: 95

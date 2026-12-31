@@ -131,6 +131,51 @@ bash script/start_dynamic_avoidance.sh crossing --indoor-v7
 | [FAST_LIO](https://github.com/hku-mars/FAST_LIO) | 激光惯性里程计。使用匹配 Driver2 消息类型的 ROS 1 构建，保留 `fast_lio/launch/mapping_mid360.launch` |
 | [FW-mini-ros](https://github.com/YUHESEN-Robot/FW-mini-ros) | 底盘 CAN 驱动，提供 `yhs_can_msgs` 和 `yhs_can_control` |
 
+#### 2861 实机入口
+
+[一键启动脚本](script/start_fw_mini_2861.sh)在独立环境中运行 2861，原有低速启动入口仍采用 0.18 m/s 上限。2861 的参考速度为 **0.725 m/s**，上限为 **0.82 m/s**，规划频率为 10 Hz。**本版已完成实机静止感知验证和模拟底盘接口测试，尚未进行实车行驶验证。**
+
+已部署的工控机进入项目根目录后，先检查环境。预览模式可查看雷达、超声波、FAST-LIO 和地图，保持 CAN 和底盘驱动关闭。
+
+```bash
+./script/start_fw_mini_2861.sh --check-only
+./script/start_fw_mini_2861.sh --preview --rviz
+```
+
+按 Ctrl+C 退出预览。完整启动会给原厂驱动电机上电，有转向动作风险。仅在现场监护、急停可用且轮周和路径净空时运行。首次读取 USB 串口或配置 CAN 可能需要 sudo。
+
+```bash
+./script/start_fw_mini_2861.sh --hardware --rviz
+```
+
+桥接默认禁用，脚本不会自动使能。待定位、扫描、地图和 6 档反馈正常，由现场操作员确认后在另一个终端加载 `source build/ros2861/activate.bash`，通过 `/fw_mini_bridge/enable` 服务手动使能。使用 RViz 的 2D Nav Goal 指定目标。无桌面的终端可将 `--rviz` 换成 `--no-rviz`。退出前先禁用桥接，再按 Ctrl+C 关闭本次进程。
+
+<details>
+<summary><b>部署同版运行环境和验证接口</b></summary>
+
+[ROS 适配器](neupan_cpp_ros1/scripts/fw_mini_2861.py)用实测底盘反馈、扫描时刻的 TF、当前位姿与全局路径驱动 C++ 后端。它与 644 项仿真共用同一份 2861 ELF、模型和 YAML，因此配置名仍带有 `SIM`。未启动仿真底盘。激光量程为 0.05–10 m，360° 扫描融合双超声波。指令通过 6 档桥接，保留超时、反馈、手柄、急停与近障保护，禁用原地旋转。
+
+在参考构建机上按上文构建 2861，使用配套的 ROS 1 Python 3.10 包前缀。打包工具校验参考构建和库文件，编译器、编译参数、依赖版本或平台不同可能导致校验失败。仓库不分发二进制库或现场数据。
+
+```bash
+python3 script/bundle_fw_mini_2861.py \
+  --backend build/2861/neupan_ros1_sim_backend \
+  --ros-root /path/to/ros1-python310/usr --out runtime
+```
+
+将该 `runtime/` 目录放在工控机仓库根目录，保留执行权限。部署使用 Noetic、已构建的底盘和雷达工作空间，以及上文的 C++ 依赖。导航节点使用私有 Python 3.10.12、NumPy 1.21.5、SciPy 1.8.0 和 PyYAML 5.4.1。ROS 基础工具和硬件驱动保留系统环境。
+
+```bash
+./script/prepare_fw_mini_2861.sh
+./script/start_fw_mini_2861.sh --check-only
+source build/ros2861/activate.bash
+./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py
+```
+
+接口测试独立启动回环 ROS master，使用合成反馈和隔离的模拟接收端，不启动底盘驱动。回退时先关闭 2861，再在新终端使用原低速入口。
+
+</details>
+
 <details>
 <summary><b>实车适配与只读检查</b></summary>
 
@@ -147,7 +192,7 @@ bash script/start_fw_mini_navigation.sh --indoor-v7 --check-only --no-rviz
 
 `--dry-run` 仅打印启动计划，`--check-only` 只读检查 ROS 包、设备和 CAN。需要单独检查雷达和定位时，使用 `bash script/start_fw_mini.sh --perception-only --rviz`。
 
-实际启动原厂驱动会给电机上电，需在现场完成急停与轮周净空检查。保持桥接禁用，直至操作员确认可以运动。车尾低矮障碍可能处于雷达盲区，水平 360° 扫描不能代替旋转净空确认。
+实际启动原厂驱动会给电机上电，需在现场完成急停与轮周净空检查。保持桥接禁用，直至操作员确认可以运动。近场低矮障碍仍可能漏检，原地旋转已禁用。
 
 </details>
 

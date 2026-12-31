@@ -42,20 +42,43 @@ Visualization Manager:
     Color: 80; 85; 95
     Alpha: 0.4
   - Class: rviz/PointCloud2
-    Name: Local obstacle cloud (8 m)
+    Name: LiDAR cloud (10 m)
     Enabled: true
     Topic: /neupan/obstacle_cloud
     Size (Pixels): 2
     Style: Points
     Color Transformer: Intensity
     Decay Time: 0.2
+  - Class: rviz/PointCloud2
+    Name: Fused cloud (360 deg)
+    Enabled: false
+    Topic: /neupan/fused_cloud
+    Style: Points
+    Size (Pixels): 3
+    Color Transformer: FlatColor
+    Color: 78; 216; 255
+    Decay Time: 0
+  - Class: rviz/MarkerArray
+    Name: History and A22 hits
+    Enabled: true
+    Marker Topic: /neupan/fusion_markers
+  - Class: rviz/PointCloud2
+    Name: Ultrasonic axial hits (optional)
+    Enabled: false
+    Topic: /neupan/ultrasonic_cloud
+    Size (m): 0.045
+    Style: Spheres
+    Color Transformer: FlatColor
+    Color: 255; 174; 36
+    Decay Time: 0
   - Class: rviz/LaserScan
-    Name: Obstacle scan
+    Name: Scan before confirmation
     Enabled: true
     Topic: /scan
-    Size (m): 0.025
+    Style: Points
+    Size (Pixels): 3
     Color Transformer: FlatColor
-    Color: 255; 90; 90
+    Color: 95; 205; 248
     Decay Time: 0
   - Class: rviz/Marker
     Name: FW-mini footprint
@@ -66,13 +89,22 @@ Visualization Manager:
     Enabled: true
     Marker Topic: /neupan/dynamic_prediction
   - Class: rviz/PointCloud2
-    Name: Confirmed planner points
+    Name: Confirmed planner points (red)
     Enabled: true
     Topic: /neupan/confirmed_obstacles
     Size (m): 0.035
     Style: Flat Squares
     Color Transformer: FlatColor
-    Color: 50; 225; 225
+    Color: 255; 62; 70
+    Decay Time: 0
+  - Class: rviz/PointCloud2
+    Name: Pending evidence (yellow)
+    Enabled: true
+    Topic: /neupan/pending_obstacles
+    Size (Pixels): 6
+    Style: Points
+    Color Transformer: FlatColor
+    Color: 255; 228; 78
     Decay Time: 0
   - Class: rviz/Polygon
     Name: Vehicle footprint (perception preview)

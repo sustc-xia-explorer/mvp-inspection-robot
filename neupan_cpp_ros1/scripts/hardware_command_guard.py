@@ -15,7 +15,7 @@ def driver_fields(action, gear, model):
     if model == 'dual_ackermann':
         if gear != 6 or action[0] < 0:
             raise ValueError('dual_ackermann requires gear 6 and nonnegative forward velocity')
-        return fw_fields(action, gear)
+        return fw_fields((0., 0.) if action[0] < .001 else action, gear)
     if model == 'diff':
         return fw_fields(action, gear)
     raise ValueError('unknown kinematics')
@@ -106,10 +106,8 @@ class HardwareCommandGuard:
         return True
 
     def set_rotation_clearance(self, allowed):
-        if self.model == 'dual_ackermann':
-            if self.plant.rotation_allowed and not allowed and self.plant.mode == 'spin' and abs(self.applied[1]) > .008:
-                self.stop('rotation_clearance_lost')
-            self.plant.rotation_allowed = bool(allowed)
+        # Legacy clients can revoke, but cannot enable stationary turning.
+        return False
 
     def tick(self, now, dt):
         if not math.isfinite(now) or not math.isfinite(dt) or dt <= 0 or dt > self.timeout:
@@ -131,8 +129,8 @@ class HardwareCommandGuard:
         self.stop_override = False
         self.reason = 'tracking' if self.receipt is not None else 'waiting_fresh_command'
         self.applied = self.plant.apply(self.target, 0., dt)
-        if self.model == 'dual_ackermann' and not self.plant.rotation_allowed and self.target[0] < .001 and abs(self.target[1]) > .003:
-            self.reason = 'await_rotation_clearance'
+        if self.model == 'dual_ackermann' and self.target[0] < .001 and abs(self.target[1]) > .003:
+            self.reason = 'stationary_turn_disabled'
         return self.applied
 
 

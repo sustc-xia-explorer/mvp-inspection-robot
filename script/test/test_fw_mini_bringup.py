@@ -55,7 +55,7 @@ class FakeHealth:
         return ["/fw_mini_bridge"] if topic == "/ctrl_cmd" and "hardware" in self.manager.started else []
 
     def param(self, name, default=None):
-        return default
+        return False if name == "/fw_mini_fusion/stationary_view" else default
 
     def fresh(self, topic, **kwargs):
         if topic == "/scan":
@@ -75,12 +75,54 @@ class FakeHealth:
         return edge in self.statics or "static_tf" in self.manager.started
 
     def sample(self, topic):
-        return SimpleNamespace(data=False, ctrl_fb_gear=6, io_fb_joypad_ctrl=True, io_fb_estop=False), 1.0, 2
+        return SimpleNamespace(status=[SimpleNamespace(level=0)], data=False, ctrl_fb_gear=6, io_fb_joypad_ctrl=True, io_fb_estop=False), 1.0, 2
 
 
 class BringupTests(unittest.TestCase):
     def opts(self, *args):
         return b.arguments(["--no-rviz"] + list(args))
+
+    def test_perception_fusion_routes_scan_and_view_without_motor_nodes(self):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            self.assertEqual(b.main(["--dry-run", "--perception-only", "--fusion", "--rviz"]), 0)
+        for value in ("fw_mini_fusion.launch", "fw_mini_fusion.rviz",
+                      "fw_mini_confirmation.launch", "fixed_frame:=map", "/neupan/pending_obstacles",
+                      "cloud_topic:=/neupan/fused_cloud", "/neupan/fusion_diagnostics"):
+            self.assertIn(value, text.getvalue())
+        self.assertNotIn("fw_mini_driver.launch", text.getvalue())
+        self.assertNotIn("fw_mini_hardware.launch", text.getvalue())
+
+    def test_navigation_uses_its_own_confirmation_only(self):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            self.assertEqual(b.main(["--dry-run", "--fusion", "--no-rviz"]), 0)
+        self.assertIn("fw_mini_hardware.launch", text.getvalue())
+        self.assertNotIn("fw_mini_confirmation.launch", text.getvalue())
+        manager = FakeManager()
+        health = FakeHealth(manager)
+        health.node = lambda name: name == "/neupan_confirmation"
+        with self.assertRaisesRegex(b.BringupError, "已有障碍点确认发布者"):
+            b.bringup(self.opts(), manager, health, "can0")
+        self.assertFalse(manager.started)
+
+    def test_default_refuses_missing_probe_or_tf_before_hardware(self):
+        for level in (None, 1):
+            manager = FakeManager()
+            health = FakeHealth(manager)
+            health.sample = lambda topic: (None if level is None else
+                SimpleNamespace(status=[SimpleNamespace(level=level)]), 0, 0)
+            with self.assertRaisesRegex(b.BringupError, "双超声波"):
+                b.bringup(self.opts(), manager, health, "can0")
+            self.assertIn("fusion", manager.started)
+            self.assertNotIn("driver", manager.started)
+
+    def test_without_fusion_retains_standalone_lidar(self):
+        text = io.StringIO()
+        with contextlib.redirect_stdout(text):
+            self.assertEqual(b.main(["--dry-run", "--perception-only", "--lidar-only"]), 0)
+        self.assertNotIn("fw_mini_fusion.launch", text.getvalue())
+        self.assertIn("cloud_topic:=/neupan/obstacle_cloud", text.getvalue())
 
     def test_preview_never_sources_or_runs_or_creates_logs(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -175,7 +217,7 @@ class BringupTests(unittest.TestCase):
         health = FakeHealth(manager)
         with patch.object(b, "configure_can"):
             b.bringup(self.opts(), manager, health, "can0")
-        self.assertEqual(manager.started, ["record", "livox", "static_tf", "cloud_filter", "fastlio", "scan", "driver", "hardware"])
+        self.assertEqual(manager.started, ["record", "livox", "static_tf", "cloud_filter", "fastlio", "fusion", "scan", "driver", "hardware"])
         hardware = manager.events[-1][1]
         self.assertIn("ctrl_gear:=6", hardware)
         self.assertIn("start_planner:=true", hardware)
@@ -225,7 +267,7 @@ class BringupTests(unittest.TestCase):
         manager=FakeManager();health=FakeHealth(manager)
         with patch.object(b,'configure_can',side_effect=AssertionError('CAN must not be configured')):
             b.bringup(self.opts('--perception-only'),manager,health,None)
-        self.assertEqual(manager.started,['record','livox','static_tf','cloud_filter','fastlio','scan'])
+        self.assertEqual(manager.started,['record','livox','static_tf','cloud_filter','fastlio','fusion','scan','confirmation'])
 
     def test_global_mapping_preview_starts_mapping_without_controls(self):
         manager=FakeManager();health=FakeHealth(manager)
@@ -234,6 +276,35 @@ class BringupTests(unittest.TestCase):
         self.assertIn('global',manager.started)
         self.assertNotIn('driver',manager.started)
         self.assertNotIn('hardware',manager.started)
+
+    def test_2861_uses_one_profile_and_private_nodes(self):
+        opts = self.opts("--aligned-2861", "--global-navigation")
+        plan = b.commands(opts, Path("/tmp/not-created"))
+        self.assertEqual(opts.profile, "sim/2861/2861.yaml")
+        self.assertEqual(opts.speed_limit, .82)
+        for component in ("global", "hardware"):
+            self.assertIn("config_file:=" + str(opts.package_root/opts.profile), plan[component])
+        for component in ("fusion", "global", "hardware"):
+            self.assertIn("python_prefix:=" + str(opts.package_root.parent/"script/python_2861.sh"),
+                          plan[component])
+        self.assertIn("speed_limit:=0.82", plan["hardware"])
+        self.assertIn("aligned_2861:=true", plan["hardware"])
+        self.assertNotIn("aligned_2861:=true", b.commands(self.opts(), Path("/tmp"))["hardware"])
+
+    def test_2861_rejects_incompatible_flags_and_legacy_speed_override(self):
+        for args in (("--aligned-2861",), ("--speed-limit", ".82"),
+                     ("--aligned-2861","--global-navigation","--lidar-only"),
+                     ("--aligned-2861","--global-navigation","--speed-limit",".9")):
+            with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.opts(*args)
+
+    def test_2861_preview_never_reaches_can(self):
+        manager = FakeManager()
+        opts = self.opts("--aligned-2861", "--perception-only", "--global-navigation")
+        with patch.object(b, "configure_can", side_effect=AssertionError("unexpected CAN")):
+            b.bringup(opts, manager, FakeHealth(manager), None)
+        self.assertIn("global", manager.started)
+        self.assertFalse({"hardware","driver","confirmation"}.intersection(manager.started))
 
     def test_global_mode_uses_smooth_hardware_profile_and_path_watchdog(self):
         opts=self.opts('--global-navigation');commands=b.commands(opts,Path('/tmp/not-created'))
@@ -340,7 +411,8 @@ class BringupTests(unittest.TestCase):
 
     def test_runtime_data_loss_ends_supervision(self):
         manager = SimpleNamespace(check=lambda: None)
-        health = SimpleNamespace(fresh=lambda *args, **kwargs: False)
+        health = SimpleNamespace(fresh=lambda *args, **kwargs: False,
+                                 sample=lambda topic: (SimpleNamespace(status=[SimpleNamespace(level=0)]),0,0))
         with self.assertRaisesRegex(b.BringupError, "数据中断"):
             b.monitor(manager, health, self.opts())
 

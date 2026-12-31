@@ -8,8 +8,6 @@ class DualHardwareLimiter:
         self.robot = robot
         self.limits = robot['dual_ackermann']
         self.control = (0., 0.)
-        self.mode = 'rolling'
-        self.rotation_allowed = False
         axle = self.limits['axle_distance'] / 2
         track = self.limits['track_width'] / 2
         self.orbit = math.hypot(axle, track)
@@ -24,23 +22,13 @@ class DualHardwareLimiter:
         cap, angular = self.robot['max_speed']
         scale = min(1., cap / max(v, 1e-12), angular / max(abs(w), 1e-12))
         v, w = v * scale, w * scale
-        wanted = 'spin' if v < .001 and abs(w) > .003 else 'rolling'
-        if wanted == 'spin':
-            v = 0.
-            if not self.rotation_allowed:
-                w = 0.
-        else:
-            w = max(-self.curvature * v, min(self.curvature * v, w))
+        # No gear-6 stationary yaw, even if an older client sends a lease.
+        if v < .001:
+            v, w = 0., 0.
+        w = max(-self.curvature * v, min(self.curvature * v, w))
         wheel = v + self.orbit * abs(w)
         scale = min(1., self.limits['wheel_speed_limit'] / max(wheel, 1e-12))
         target = (v * scale, w * scale)
-        # Change between spin and rolling through an executed zero command.
-        # The MPC additionally waits for real chassis feedback to be stopped.
-        if wanted != self.mode:
-            if max(map(abs, self.control)) > 1e-8:
-                target = (0., 0.)
-            else:
-                self.mode = wanted
         delta = tuple(b - a for a, b in zip(self.control, target))
         fraction = min([1.] + [a * dt / abs(d) for a, d in zip(self.robot['max_acce'], delta) if abs(d) > 1e-12])
         # A common interpolation factor preserves the rolling curvature cone

@@ -41,11 +41,11 @@ class DualHardwareTests(unittest.TestCase):
             old=u
         self.assertEqual(robot(),original)
 
-    def test_requested_straight_and_spin_limits_are_reachable(self):
+    def test_straight_limit_is_reachable_and_spin_is_blocked(self):
         # Catch a hidden wheel-speed cap that would silently reduce either
         # requested chassis rate. Separate straight/spin maneuvers, no CAN.
         v,w=robot()['max_speed']
-        for target, expected in [((v,0.),(v,0.)),((0.,w),(0.,w))]:
+        for target, expected in [((v,0.),(v,0.)),((0.,w),(0.,0.))]:
             g=HardwareCommandGuard(robot());g.enable(True,0.)
             g.set_rotation_clearance(True)
             old=(0.,0.)
@@ -63,23 +63,24 @@ class DualHardwareTests(unittest.TestCase):
         g.receive(.04,0.,.02,0.);self.assertGreater(g.tick(.01,.02)[0],0.)
         self.assertFalse(hasattr(g.plant,'steering'))
 
-    def test_spin_requires_permission_and_switches_at_zero(self):
+    def test_spin_rejected_with_or_without_permission(self):
         g=HardwareCommandGuard(robot(),speed_limit=.05);g.enable(True,0.)
         for i in range(30):g.receive(0.,0.,.3,i*.02);self.assertEqual(g.tick(i*.02,.02),(0.,0.))
-        self.assertEqual(g.reason,'await_rotation_clearance')
+        self.assertEqual(g.reason,'stationary_turn_disabled')
         g.set_rotation_clearance(True)
         for i in range(30,60):g.receive(0.,0.,.3,i*.02);u=g.tick(i*.02,.02);self.assertEqual(u[0],0.)
-        self.assertGreater(u[1],.1)
+        self.assertEqual(u[1],0.)
         for i in range(60,130):
             g.receive(.04,0.,0.,i*.02);u=g.tick(i*.02,.02)
             self.assertFalse(u[0]>.001 and abs(u[1])>.001)
         self.assertGreater(u[0],0.)
 
-    def test_rotation_loss_during_spin_latches_zero(self):
+    def test_legacy_rotation_toggle_never_enables_spin(self):
         g=HardwareCommandGuard(robot());g.enable(True,0.);g.set_rotation_clearance(True)
         for i in range(30):g.receive(0.,0.,.2,i*.02);g.tick(i*.02,.02)
         g.set_rotation_clearance(False)
-        self.assertFalse(g.enabled);self.assertEqual(g.applied,(0.,0.));self.assertEqual(g.reason,'rotation_clearance_lost')
+        self.assertEqual(g.applied,(0.,0.))
+        self.assertEqual(driver_fields((0., .2),6,'dual_ackermann'),(6,0.,0.,0.))
 
     def test_lease_expires_and_invalidates_after_translation_or_fault(self):
         for enabled,healthy,velocity in [(False,True,(0,0,0)),(True,False,(0,0,0)),(True,True,(.01,0,0)),(True,True,(0,.01,0))]:

@@ -94,7 +94,7 @@ def main():
         with lock:
             # New near-obstacle evidence invalidates the operator's previous
             # swept-space check. A released planning hold may resume rolling,
-            # but stationary rotation needs a fresh explicit permission.
+            # stationary turning remains unavailable.
             if msg.data:rotation.revoke()
             guard.receive_proximity(msg.data,time.monotonic())
 
@@ -130,18 +130,8 @@ def main():
 
     def allow_rotation(req):
         with lock:
-            if not req.data:
-                rotation.revoke()
-                return SetBoolResponse(True,'rotation permission revoked')
-            problem=health.check(time.monotonic(),gear)
-            if model!='dual_ackermann':problem='not_dual_ackermann'
-            elif not guard.enabled:problem='enable_bridge_first'
-            elif guard.emergency:problem='emergency_active'
-            elif max(abs(health.velocity[0]),abs(health.velocity[1]))>.003 or abs(health.velocity[2])>.008:
-                problem='chassis_must_be_stopped'
-            if problem:return SetBoolResponse(False,problem)
-            rotation.grant(time.monotonic())
-            return SetBoolResponse(True,'operator confirmed full swept space; stationary rotation permitted for %.1fs'%rotation.seconds)
+            rotation.revoke()
+            return SetBoolResponse(not req.data, 'stationary_turn_disabled')
 
     def publish(command):
         msg=ctrl_cmd()
@@ -167,7 +157,7 @@ def main():
                 tick=time.monotonic();elapsed=tick-previous;previous=tick
                 problem=health.check(tick,gear)
                 if guard.enabled and problem:guard.stop(problem)
-                rotation_known=(model=='dual_ackermann' and rotation.valid(tick,guard.enabled,not bool(problem) and not guard.emergency,health.velocity))
+                rotation_known=False
                 guard.set_rotation_clearance(rotation_known)
                 rotation_pub.publish(Bool(rotation_known))
                 if capability_pub:capability_pub.publish(Bool(True))

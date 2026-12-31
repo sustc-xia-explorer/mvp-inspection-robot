@@ -31,7 +31,7 @@ class ObstacleEvidence {
   }
 
   Mat2X update(const Mat2X& points,const Vec3& pose,double stamp,
-              const std::vector<bool>& supported_3d={}) {
+              const std::vector<bool>& supported_3d={}, Mat2X* pending=nullptr) {
     if (stamp<last_stamp_ || stamp-last_stamp_>.35) history_.clear();
     while (!history_.empty() && stamp-history_.front().stamp>.3+1e-8) history_.pop_front();
     // Duplicate timestamps are not independent observations.
@@ -44,6 +44,7 @@ class ObstacleEvidence {
     }
     stats_={};stats_.raw=points.cols();
     Mat2X retained(2,points.cols());int count=0;
+    if (pending) pending->resize(2,points.cols());
     const double c=std::cos(pose(2)),s=std::sin(pose(2));
     for (int i=0;i<points.cols();++i) {
       const Vec2 p=points.col(i);if (!p.allFinite()) continue;
@@ -61,13 +62,18 @@ class ObstacleEvidence {
           }
         }
       }
-      if (keep) retained.col(count++)=p;else ++stats_.pending;
+      if (keep) retained.col(count++)=p;
+      else {
+        if (pending) pending->col(stats_.pending)=p;
+        ++stats_.pending;
+      }
     }
     if (new_frame) {
       history_.push_back(std::move(current));
       while (history_.size()>2) history_.pop_front();
       last_stamp_=stamp;
     }
+    if (pending) pending->conservativeResize(2,stats_.pending);
     retained.conservativeResize(2,count);return retained;
   }
  private:

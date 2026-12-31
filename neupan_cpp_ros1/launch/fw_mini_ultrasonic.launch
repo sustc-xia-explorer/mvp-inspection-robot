@@ -1,0 +1,15 @@
+<launch>
+  <arg name="python_prefix" default="" />
+  <!-- Standalone sensor only. No motor, CAN, navigation or mapping nodes. -->
+  <arg name="config" default="$(find neupan_cpp_ros1)/config/fw_mini_ultrasonic.yaml" />
+  <arg name="device" default="" />
+  <arg name="cloud_topic" default="/neupan/ultrasonic_cloud" />
+  <arg name="diagnostics_topic" default="/neupan/ultrasonic_diagnostics" />
+  <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fw_mini_ultrasonic_cloud.py"
+        name="fw_mini_ultrasonic" output="screen" required="true">
+    <rosparam command="load" file="$(arg config)" />
+    <param if="$(eval arg('device') != '')" name="device" value="$(arg device)" />
+    <remap from="~cloud" to="$(arg cloud_topic)" />
+    <remap from="~diagnostics" to="$(arg diagnostics_topic)" />
+  </node>
+</launch>

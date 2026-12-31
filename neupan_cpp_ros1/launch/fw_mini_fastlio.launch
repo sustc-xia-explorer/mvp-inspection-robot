@@ -1,6 +1,7 @@
 <launch>
   <!-- Navigation does not need the unbounded all-frame PCD accumulator.
        Keep the sensor workspace's calibration and density settings. -->
+  <arg name="max_range" default="10.0" />
   <arg name="save_pcd" default="false" />
   <!-- GNU OpenMP workers sleep between parallel regions instead of spinning.
        This context applies only to nodes in the included FAST-LIO launch. -->
@@ -11,9 +12,9 @@
   </include>
   <!-- Parent overrides are loaded after the included sensor configuration. -->
   <param name="/pcd_save/pcd_save_en" type="bool" value="$(arg save_pcd)" />
-  <!-- Localization receives the same finite, self-filtered <=8 m raw points.
+  <!-- Localization receives the same finite, self-filtered up to 10 m raw points.
        Near-obstacle cloud is published independently of scan matching. -->
   <param name="/common/lid_topic" value="/livox/lidar_local" />
   <param name="/preprocess/blind" value="0.05" />
-  <param name="/mapping/det_range" value="8.0" />
+  <param name="/mapping/det_range" type="double" value="$(arg max_range)" />
 </launch>

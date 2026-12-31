@@ -1,0 +1,19 @@
+<launch>
+  <!-- Attach to an existing FW-mini /scan only when no navigation node owns the evidence topics. -->
+  <arg name="config_file" default="$(find neupan_cpp_ros1)/config/fw_mini_dual_ackermann.yaml" />
+  <arg name="fixed_frame" default="map" />
+  <arg name="speed_limit" default="0.0" />
+  <arg name="rviz" default="false" />
+  <arg name="rviz_config" default="$(find neupan_cpp_ros1)/rviz/fw_mini_fusion.rviz" />
+  <node name="neupan_confirmation" pkg="neupan_cpp_ros1" type="neupan_confirmation_node"
+        output="screen" required="true">
+    <param name="config_file" value="$(arg config_file)" />
+    <param name="dune_checkpoint" value="$(find neupan_cpp_ros1)/models/fw_mini.bin" />
+    <param name="map_frame" value="$(arg fixed_frame)" />
+    <param name="base_frame" value="base_link" />
+    <param name="lidar_frame" value="base_link" />
+    <param name="forward_speed_limit" type="double" value="$(arg speed_limit)" />
+  </node>
+  <node if="$(arg rviz)" pkg="rviz" type="rviz" name="fw_mini_confirmation_rviz"
+        args="-d $(arg rviz_config)" required="true" />
+</launch>

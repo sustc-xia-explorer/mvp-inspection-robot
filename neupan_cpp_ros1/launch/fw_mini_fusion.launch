@@ -1,0 +1,28 @@
+<launch>
+  <arg name="python_prefix" default="" />
+  <!-- Keep the original /neupan/obstacle_cloud for inspections and support. -->
+  <arg name="base_frame" default="base_link" />
+  <arg name="topic_prefix" default="/neupan/" />
+  <arg name="ground_topic" default="/neupan/livox_filter_diagnostics" />
+  <arg name="receiver" default="true" />
+  <arg name="stationary_view" default="false" />
+  <arg name="fixed_frame" default="camera_init" />
+  <arg name="sensor_config" default="$(find neupan_cpp_ros1)/config/fw_mini_ultrasonic.yaml" />
+  <include if="$(arg receiver)" file="$(find neupan_cpp_ros1)/launch/fw_mini_ultrasonic.launch">
+    <arg name="config" value="$(arg sensor_config)" />
+    <arg name="python_prefix" value="$(arg python_prefix)" />
+  </include>
+  <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" name="fw_mini_fusion" type="fw_mini_fusion.py" output="screen" required="true">
+    <rosparam command="load" file="$(arg sensor_config)" />
+    <rosparam command="load" file="$(find neupan_cpp_ros1)/config/fw_mini_fusion.yaml" />
+    <param name="stationary_view" value="$(arg stationary_view)" type="bool" />
+    <param name="base_frame" value="$(arg base_frame)" />
+    <param name="fixed_frame" value="$(arg fixed_frame)" />
+    <remap from="~lidar" to="$(arg topic_prefix)obstacle_cloud" />
+    <remap from="~ultrasonic" to="$(arg topic_prefix)ultrasonic_diagnostics" />
+    <remap from="~ground" to="$(arg ground_topic)" />
+    <remap from="~cloud" to="$(arg topic_prefix)fused_cloud" />
+    <remap from="~markers" to="$(arg topic_prefix)fusion_markers" />
+    <remap from="~diagnostics" to="$(arg topic_prefix)fusion_diagnostics" />
+  </node>
+</launch>

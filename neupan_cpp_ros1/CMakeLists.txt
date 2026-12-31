@@ -15,6 +15,9 @@ catkin_package(CATKIN_DEPENDS
   roscpp rospy roslib sensor_msgs nav_msgs geometry_msgs visualization_msgs
   std_msgs std_srvs diagnostic_msgs tf2 tf2_ros)
 add_executable(neupan_node src/neupan_node.cpp)
+# Same scan callbacks as navigation, compiled with a sensor-only entry point.
+add_executable(neupan_confirmation_node src/neupan_node.cpp)
+target_compile_definitions(neupan_confirmation_node PRIVATE NEUPAN_CONFIRMATION_ONLY=1)
 add_executable(astar_global_node src/astar_global_node.cpp)
 target_include_directories(astar_global_node PRIVATE ${catkin_INCLUDE_DIRS})
 target_link_libraries(astar_global_node PRIVATE ${catkin_LIBRARIES} yaml-cpp)
@@ -44,14 +47,17 @@ if(NEUPAN_BUILD_GO2_BRIDGE)
   endif()
   install(TARGETS go2_sdk_bridge RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 endif()
-target_include_directories(neupan_node PRIVATE ${catkin_INCLUDE_DIRS})
-target_link_libraries(neupan_node PRIVATE neupan_ros1_core ${catkin_LIBRARIES})
-if(catkin_EXPORTED_TARGETS)
-  add_dependencies(neupan_node ${catkin_EXPORTED_TARGETS})
-endif()
+foreach(node neupan_node neupan_confirmation_node)
+  target_include_directories(${node} PRIVATE ${catkin_INCLUDE_DIRS})
+  target_link_libraries(${node} PRIVATE neupan_ros1_core ${catkin_LIBRARIES})
+  if(catkin_EXPORTED_TARGETS)
+    add_dependencies(${node} ${catkin_EXPORTED_TARGETS})
+  endif()
+endforeach()
 catkin_install_python(PROGRAMS scripts/smoke_test.py scripts/simulation_test.py scripts/rviz_sim.py
   scripts/command_guard.py scripts/fw_mini_bridge.py scripts/planar_kinematics.py
-  scripts/hardware_command_guard.py scripts/fw_mini_hardware_bridge.py
+  scripts/hardware_command_guard.py scripts/fw_mini_hardware_bridge.py scripts/fw_mini_2861.py
+  scripts/fw_mini_ultrasonic_cloud.py scripts/fw_mini_ultrasonic_view.py scripts/fw_mini_fusion.py
   scripts/dual_ackermann_plant.py
   scripts/dynamic_obstacles.py scripts/fw_mini_sim_sensor.py scripts/fw_mini_sim_localization.py scripts/fw_mini_sim_ros.py
   scripts/dual_ackermann_hardware.py
@@ -60,7 +66,7 @@ catkin_install_python(PROGRAMS scripts/smoke_test.py scripts/simulation_test.py 
   scripts/fastlio_grid_map.py scripts/fw_mini_global_planner.py
   scripts/map_bundle.py scripts/saved_map_navigation.py
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
-install(TARGETS neupan_node neupan_ros1_sim_backend astar_global_node
+install(TARGETS neupan_node neupan_confirmation_node neupan_ros1_sim_backend astar_global_node
   RUNTIME DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 install(DIRECTORY launch config models rviz DESTINATION ${CATKIN_PACKAGE_SHARE_DESTINATION})
 if(CATKIN_ENABLE_TESTING)

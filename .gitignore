@@ -22,6 +22,7 @@
 /deps/
 /neupan_sim_results/
 /neupan_hardware_results/
+/runtime/
 /tools/model/*/*
 !/tools/model/fw_mini/model_5000.pth
 !/tools/model/rect85x55_4ws_v1/model_5000.pth
