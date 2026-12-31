@@ -293,10 +293,61 @@ class BringupTests(unittest.TestCase):
 
     def test_2861_rejects_incompatible_flags_and_legacy_speed_override(self):
         for args in (("--aligned-2861",), ("--speed-limit", ".82"),
+                     ("--direct-goal",),
+                     ("--aligned-2861","--direct-goal","--global-navigation"),
+                     ("--aligned-2861","--direct-goal","--map-file","/tmp/demo.yaml"),
+                     ("--aligned-2861","--direct-goal","--bridge-only"),
+                     ("--aligned-2861","--global-navigation","--build-map"),
+                     ("--aligned-2861","--global-navigation","--build-map","--perception-only","--map-file","old.yaml"),
                      ("--aligned-2861","--global-navigation","--lidar-only"),
                      ("--aligned-2861","--global-navigation","--speed-limit",".9")):
             with self.subTest(args=args), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 self.opts(*args)
+
+    def test_2861_direct_uses_goal_instead_of_global_path(self):
+        manager = FakeManager()
+        opts = self.opts("--aligned-2861", "--direct-goal")
+        with patch.object(b, "configure_can"):
+            b.bringup(opts, manager, FakeHealth(manager), "can0")
+        plan = dict(manager.events)
+        self.assertNotIn("global", plan)
+        self.assertIn("direct_goal:=true", plan["hardware"])
+        self.assertIn("aligned_2861:=true", plan["hardware"])
+        self.assertIn("publish_map_to_camera_init:=true", plan["static_tf"])
+        self.assertIn("fusion", plan)
+
+    def test_2861_saved_map_requires_selection_and_localization(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"HOME": tmp}):
+            from save_fw_mini_2861_map import selection_file
+            flags = ("--aligned-2861", "--global-navigation", "--saved-map")
+            with contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                self.opts(*flags)
+            selection_file().parent.mkdir(parents=True)
+            selection_file().write_text("/tmp/selected.yaml\n")
+            opts = self.opts(*flags)
+            self.assertEqual(opts.map_file, Path("/tmp/selected.yaml"))
+            self.assertEqual(self.opts(*flags, "--map-file", "/tmp/other.yaml").map_file, Path("/tmp/other.yaml"))
+            plan = b.commands(opts, Path(tmp))
+            self.assertIn("localization_interlock:=true", plan["global"])
+            self.assertIn("require_localization:=true", plan["hardware"])
+            self.assertIn(str(opts.package_root/"rviz/fw_mini_hardware.rviz"), plan["rviz"])
+
+    def test_2861_script_modes(self):
+        here = Path(b.__file__).parent
+        def preview(kind, *args):
+            return subprocess.check_output([str(here/("start_fw_mini_2861"+kind+".sh")), *args,
+                                            "--dry-run", "--rviz"], text=True)
+        self.assertIn("[global]", preview(""))
+        self.assertNotIn("[global]", preview("_direct"))
+        self.assertIn("direct_goal:=true", preview("_direct"))
+        building = preview("_map", "--build")
+        self.assertIn("[global]", building)
+        self.assertIn("fw_mini_hardware.rviz", building)
+        for item in ("[driver]", "[hardware]"):
+            self.assertNotIn(item, building)
+        saved = preview("_map", "--dry-run", "--map-file", "/tmp/other.yaml")
+        self.assertIn("map_file:=/tmp/other.yaml", saved)
+        self.assertIn("publish_map_to_camera_init:=false", saved)
 
     def test_2861_preview_never_reaches_can(self):
         manager = FakeManager()

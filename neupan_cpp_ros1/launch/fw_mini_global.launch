@@ -7,6 +7,7 @@
   <arg name="start_mapper" default="true" />
   <!-- Empty: map the current LIO session. YAML: load a paired 2D/3D map. -->
   <arg name="map_file" default="" />
+  <arg name="localization_interlock" default="false" />
   <arg name="map_frame" default="map" />
   <arg name="base_frame" default="base_link" />
   <arg name="sensor_frame" default="body" />
@@ -37,6 +38,7 @@
     <remap from="initialpose" to="/initialpose" />
     <remap from="localization_ready" to="/fw_mini/localization_ready" />
     <remap from="bridge_enabled" to="/fw_mini/bridge_enabled" />
+    <param name="localization_interlock" value="$(arg localization_interlock)" />
     <remap from="emergency_stop" to="/neupan_emergency_stop" />
     <remap from="diagnostics" to="/fw_mini/localization_diagnostics" />
   </node>

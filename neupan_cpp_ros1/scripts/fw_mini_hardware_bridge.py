@@ -46,6 +46,8 @@ def main():
     health=ChassisHealth(float(rospy.get_param('~feedback_timeout',.3)),
         bool(rospy.get_param('~require_chassis_feedback',True)),bool(rospy.get_param('~require_io_feedback',True)))
     base=rospy.get_param('~base_frame','base_link');lock=threading.RLock();software_stop=False
+    require_localization=rospy.get_param('~require_localization',False)
+    localized_at=None
     output=Path(rospy.get_param('~output',str(Path.home()/'neupan_hardware_results'))).expanduser()
     output=output/time.strftime('bridge_%Y%m%d_%H%M%S');output.mkdir(parents=True,exist_ok=False)
     (output/'planner.yaml').write_bytes(config_path.read_bytes())
@@ -109,9 +111,22 @@ def main():
             health.io(msg.io_fb_estop,time.monotonic(),msg.io_fb_joypad_ctrl)
             guard.set_emergency(software_stop or health.estop)
 
+    def localization(msg):
+        nonlocal localized_at
+        with lock:
+            localized_at=time.monotonic() if msg.data else None
+            if guard.enabled and not msg.data:
+                guard.stop('localization_not_ready')
+
+    def interlock(now):
+        problem=health.check(now,gear)
+        if require_localization and (localized_at is None or not 0 <= now-localized_at <= .6):
+            return problem or 'localization_not_ready'
+        return problem
+
     def enable(req):
         with lock:
-            problem=health.check(time.monotonic(),gear) if req.data else ''
+            problem=interlock(time.monotonic()) if req.data else ''
             if not req.data:rotation.revoke()
             if req.data and model=='dual_ackermann' and not guard.enabled and not problem:
                 if max(abs(health.velocity[0]),abs(health.velocity[1]))>.003 or abs(health.velocity[2])>.008:
@@ -145,6 +160,9 @@ def main():
         rospy.Subscriber('io_fb',io_fb,io,queue_size=1,tcp_nodelay=True)]
     if proximity_required:
         subscribers.append(rospy.Subscriber(proximity_topic,Bool,proximity,queue_size=1,tcp_nodelay=True))
+    if require_localization:
+        subscribers.append(rospy.Subscriber('/fw_mini/localization_ready',Bool,localization,
+                                             queue_size=1,tcp_nodelay=True))
     service=rospy.Service('~enable',SetBool,enable)
     rotation_service=rospy.Service('~allow_rotation',SetBool,allow_rotation)
     rospy.loginfo('FW-mini %s bridge DISABLED. Explicit gear=%d, speed cap=%.3f m/s, output=%s',model,gear,cap,output)
@@ -155,7 +173,7 @@ def main():
                 # Sample after acquiring the same lock as receipt callbacks.
                 # Otherwise a newer callback can appear to be in the future.
                 tick=time.monotonic();elapsed=tick-previous;previous=tick
-                problem=health.check(tick,gear)
+                problem=interlock(tick)
                 if guard.enabled and problem:guard.stop(problem)
                 rotation_known=False
                 guard.set_rotation_clearance(rotation_known)

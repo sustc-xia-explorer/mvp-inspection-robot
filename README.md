@@ -135,25 +135,34 @@ bash script/start_dynamic_avoidance.sh crossing --indoor-v7
 
 [一键启动脚本](script/start_fw_mini_2861.sh)在独立环境中运行 2861，原有低速启动入口仍采用 0.18 m/s 上限。2861 的参考速度为 **0.725 m/s**，上限为 **0.82 m/s**，规划频率为 10 Hz。**本版已完成实机静止感知验证和模拟底盘接口测试，尚未进行实车行驶验证。**
 
-已部署的工控机进入项目根目录后，先检查环境。预览模式可查看雷达、超声波、FAST-LIO 和地图，保持 CAN 和底盘驱动关闭。
+在部署目录下选择一个入口。两种模式都使用 FAST-LIO、360° 雷达与双超声波融合，以及同一个 2861 后端。仅使用 `--check-only` 检查环境，使用 `--preview --rviz` 查看感知。`--hardware` 会给电机上电，可能产生转向动作。仅在现场监护、急停可用、轮周和路径净空时启动。首次使用串口或 CAN 可能需要 sudo。
+
+**免预建图，直接避障**　[直达脚本](script/start_fw_mini_2861_direct.sh)使用 FAST-LIO 实时位姿。手动使能后在 RViz 用 **2D Nav Goal** 选一个前方短目标。NeuPAN 沿起点到目标的直线做局部避障。此模式不运行全局栅格和 A*，遇到隔墙或死路时可能无法到达。取消目标可调用 `rosservice call /neupan_node/cancel`。禁用桥接后须重新选目标。
 
 ```bash
-./script/start_fw_mini_2861.sh --check-only
-./script/start_fw_mini_2861.sh --preview --rviz
+./script/start_fw_mini_2861_direct.sh --check-only
+./script/start_fw_mini_2861_direct.sh --hardware --rviz
 ```
 
-按 Ctrl+C 退出预览。完整启动会给原厂驱动电机上电，有转向动作风险。仅在现场监护、急停可用且轮周和路径净空时运行。首次读取 USB 串口或配置 CAN 可能需要 sudo。
+**预建图，按地图导航**　[地图脚本](script/start_fw_mini_2861_map.sh)的建图模式不启动底盘。扫完后保持建图终端运行，在另一个终端保存。确认保存成功再按 Ctrl+C 关闭建图。下次默认加载上次用 `--save` 保存并校验过的地图。已有配对地图时可以跳过建图，在启动命令后加 `--map-file /绝对路径/地图.yaml`。缺失或损坏的地图会阻止启动。
 
 ```bash
-./script/start_fw_mini_2861.sh --hardware --rviz
+# 终端一
+./script/start_fw_mini_2861_map.sh --build --rviz
+# 终端二
+./script/start_fw_mini_2861_map.sh --save
+# 退出建图后运行
+./script/start_fw_mini_2861_map.sh --hardware --rviz
 ```
 
-桥接默认禁用，脚本不会自动使能。待定位、扫描、地图和 6 档反馈正常，由现场操作员确认后在另一个终端加载 `source build/ros2861/activate.bash`，通过 `/fw_mini_bridge/enable` 服务手动使能。使用 RViz 的 2D Nav Goal 指定目标。无桌面的终端可将 `--rviz` 换成 `--no-rviz`。退出前先禁用桥接，再按 Ctrl+C 关闭本次进程。
+二维栅格和三维点云默认分别保存在 `~/neupan_maps/2d`、`~/neupan_maps/3d`。车静止时先用 RViz **2D Pose Estimate** 标出车位和车头方向，确认实时点云与地图重合。定位就绪、手动使能后再用 **2D Nav Goal** 选目标，由双阿克曼 A* 选路。定位失效会禁用桥接，重新定位后需重新使能和选目标。首次标注依赖人工对齐。
+
+**使能与停车**　桥接默认禁用。待定位、扫描和 6 档反馈正常，现场操作员在另一个终端执行 `source build/ros2861/activate.bash`，再通过 `/fw_mini_bridge/enable` 手动使能。两种模式均保留 10 cm 近障保护和[方向脱困](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)。近障停车后连续三帧确认可以安全远离近障时，允许以最高 0.18 m/s 脱困。手动急停和底盘故障独立处理。退出前先禁用桥接，再按 Ctrl+C。原 `./script/start_fw_mini_2861.sh --hardware --rviz` 仍可边建图边全局规划。
 
 <details>
 <summary><b>部署同版运行环境和验证接口</b></summary>
 
-[ROS 适配器](neupan_cpp_ros1/scripts/fw_mini_2861.py)用实测底盘反馈、扫描时刻的 TF、当前位姿与全局路径驱动 C++ 后端。它与 644 项仿真共用同一份 2861 ELF、模型和 YAML，因此配置名仍带有 `SIM`。未启动仿真底盘。激光量程为 0.05–10 m，360° 扫描融合双超声波。指令通过 6 档桥接，保留超时、反馈、手柄、急停与近障保护，禁用原地旋转。
+[ROS 适配器](neupan_cpp_ros1/scripts/fw_mini_2861.py)用实测底盘反馈、扫描时刻的 TF、当前位姿与参考路线驱动 C++ 后端。它与 644 项仿真共用同一份 2861 ELF、模型和 YAML，因此配置名仍带有 `SIM`。未启动仿真底盘。激光量程为 0.05–10 m，360° 扫描融合双超声波。指令通过 6 档桥接，保留超时、反馈、手柄、急停与近障保护，禁用原地旋转。
 
 在参考构建机上按上文构建 2861，使用配套的 ROS 1 Python 3.10 包前缀。打包工具校验参考构建和库文件，编译器、编译参数、依赖版本或平台不同可能导致校验失败。仓库不分发二进制库或现场数据。
 
@@ -170,6 +179,8 @@ python3 script/bundle_fw_mini_2861.py \
 ./script/start_fw_mini_2861.sh --check-only
 source build/ros2861/activate.bash
 ./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py
+./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py --mode direct
+./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py --mode saved
 ```
 
 接口测试独立启动回环 ROS master，使用合成反馈和隔离的模拟接收端，不启动底盘驱动。回退时先关闭 2861，再在新终端使用原低速入口。

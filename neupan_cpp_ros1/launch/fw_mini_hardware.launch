@@ -16,11 +16,14 @@
   <arg name="bridge_output" default="$(env HOME)/neupan_hardware_results" />
   <arg name="use_rviz" default="false" />
   <arg name="aligned_2861" default="false" />
+  <arg name="direct_goal" default="false" />
+  <arg name="require_localization" default="false" />
   <arg name="start_planner" default="true" />
   <arg name="external_path_timeout" default="0.0" />
   <group if="$(arg start_planner)">
     <node if="$(arg aligned_2861)" pkg="neupan_cpp_ros1" name="neupan_node" type="fw_mini_2861.py"
           output="screen" required="true" launch-prefix="$(arg python_prefix)">
+      <param name="direct_goal" value="$(arg direct_goal)" />
       <param name="config_file" value="$(arg config_file)" />
       <param name="dune_checkpoint" value="$(arg dune_checkpoint)" />
       <param name="speed_limit" value="$(arg speed_limit)" />
@@ -48,6 +51,7 @@
     </include>
   </group>
   <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fw_mini_hardware_bridge.py" name="fw_mini_bridge" output="screen" required="true">
+    <param name="require_localization" value="$(arg require_localization)" />
     <param name="config_file" value="$(arg config_file)" />
     <param name="ctrl_gear" type="int" value="$(arg ctrl_gear)" />
     <param name="base_frame" value="$(arg base_frame)" />

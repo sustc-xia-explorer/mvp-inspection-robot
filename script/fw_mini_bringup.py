@@ -91,10 +91,15 @@ def arguments(argv=None):
     perception.add_argument("--lidar-only", dest="fusion", action="store_false",
                             help="显式关闭融合，仅使用雷达，供独立排查")
     parser.add_argument("--perception-only", action="store_true", help="只启动传感器、TF、FAST-LIO、默认融合、扫描、障碍点确认和可选RViz，不启动底盘/桥接/规划器")
-    parser.add_argument("--global-navigation", action="store_true", help="启用FAST-LIO栅格地图和双阿克曼A*；局部规划仅接受有效全局路径")
+    navigation = parser.add_mutually_exclusive_group()
+    navigation.add_argument("--global-navigation", action="store_true", help="启用FAST-LIO栅格地图和双阿克曼A*；局部规划仅接受有效全局路径")
+    navigation.add_argument("--direct-goal", action="store_true", help="2861 用实时位姿和 RViz 目标直接生成参考线")
+    mapping = parser.add_mutually_exclusive_group()
+    mapping.add_argument("--build-map", action="store_true", help="2861 只建图，不启动底盘")
+    mapping.add_argument("--saved-map", action="store_true", help="2861 必须加载已保存的地图")
     profiles = parser.add_mutually_exclusive_group()
     profiles.add_argument("--aligned-2861", action="store_true",
-                          help="2861 专用运行环境，仅用于全局导航，驱动会上电，运动默认禁用")
+                          help="2861 专用运行环境，驱动会上电，运动默认禁用")
     profiles.add_argument("--v11-f04", action="store_true",
                           help="采用 V11 F04 接口测试版，保留 V7 低速和底盘约束，未验证实车行驶")
     profiles.add_argument("--indoor-v7", action="store_true",
@@ -124,6 +129,21 @@ def arguments(argv=None):
         parser.error("--perception-only 与 --bridge-only 不可同时使用")
     if opts.global_navigation and opts.bridge_only:
         parser.error("--global-navigation 与 --bridge-only 不可同时使用")
+    if opts.direct_goal and not opts.aligned_2861:
+        parser.error("--direct-goal 仅用于 2861")
+    if (opts.saved_map or opts.build_map) and not (opts.aligned_2861 and opts.global_navigation):
+        parser.error("2861 地图入口需要 --global-navigation 和 --aligned-2861")
+    if opts.build_map and (opts.map_file or not opts.perception_only):
+        parser.error("建图时必须使用只读感知模式，不能同时加载地图")
+    if opts.saved_map and not opts.map_file:
+        from save_fw_mini_2861_map import selection_file
+        try:
+            selected = selection_file().read_text(encoding="utf-8").rstrip("\n")
+        except OSError:
+            parser.error("未选择地图，请先用 --build 和 --save 建图，或指定 --map-file 地图.yaml")
+        if not Path(selected).is_absolute():
+            parser.error("已保存的地图路径无效，请指定 --map-file 地图.yaml")
+        opts.map_file = Path(selected)
     if opts.map_file and not opts.global_navigation:
         parser.error("--map-file 请通过 start_fw_mini_navigation.sh 或 --global-navigation 使用")
     opts.profile = NAVIGATION_PROFILE if opts.global_navigation else PROFILE
@@ -132,8 +152,8 @@ def arguments(argv=None):
     elif opts.v11_f04:
         opts.profile = V11_F04_PROFILE
     if opts.aligned_2861:
-        if not opts.global_navigation or opts.bridge_only or not opts.fusion:
-            parser.error("2861 要求全局规划、融合感知和原厂反馈")
+        if not (opts.global_navigation or opts.direct_goal) or opts.bridge_only or not opts.fusion:
+            parser.error("2861 要求指定导航方式、启用融合感知和原厂反馈")
         if opts.speed_limit not in (None, .82):
             parser.error("2861 固定使用已验证的速度上限 0.82 m/s")
         opts.profile, opts.speed_limit = "sim/2861/2861.yaml", .82
@@ -154,6 +174,7 @@ def arguments(argv=None):
 
 def commands(opts, session, interface="<自动识别的PEAK接口>"):
     pkg = opts.package_root
+    fusion_view = opts.fusion and not (opts.aligned_2861 and opts.global_navigation)
     plan = {
         "livox": ["roslaunch", "livox_ros_driver2", "msg_MID360s.launch",
                   "xfer_format:=1", "multi_topic:=0", "publish_freq:=10.0"],
@@ -161,7 +182,7 @@ def commands(opts, session, interface="<自动识别的PEAK接口>"):
                     "save_pcd:=" + str(opts.save_pcd).lower()],
         "static_tf": ["roslaunch", "neupan_cpp_ros1", "fw_mini_tf.launch"],
         "cloud_filter": ["roslaunch", "neupan_cpp_ros1", "fw_mini_livox_filter.launch"],
-        "rviz": ["rosrun", "rviz", "rviz", "-d", str(pkg / ("rviz/fw_mini_fusion.rviz" if opts.fusion
+        "rviz": ["rosrun", "rviz", "rviz", "-d", str(pkg / ("rviz/fw_mini_fusion.rviz" if fusion_view
                                                     else "rviz/fw_mini_hardware.rviz")), "__name:=neupan_perception_rviz"],
         "fusion": ["roslaunch", "neupan_cpp_ros1", "fw_mini_fusion.launch"],
         "scan": ["roslaunch", "neupan_cpp_ros1", "livox_scan.launch",
@@ -198,6 +219,11 @@ def commands(opts, session, interface="<自动识别的PEAK接口>"):
         for key in ("fusion", "global", "hardware"):
             plan[key].append("python_prefix:=" + prefix)
         plan["hardware"].append("aligned_2861:=true")
+        if opts.direct_goal:
+            plan["hardware"].append("direct_goal:=true")
+        if opts.map_file:
+            plan["global"].append("localization_interlock:=true")
+            plan["hardware"].append("require_localization:=true")
     return plan
 
 
@@ -213,6 +239,8 @@ def show_plan(opts):
         sequence = sequence.replace(" → /scan", " → 双超声波与雷达融合 → /scan")
     if opts.global_navigation:
         sequence += " → " + ("加载二维/三维地图、手动起点对齐/双阿克曼A*" if opts.map_file else "全局栅格地图/双阿克曼A*")
+    elif opts.direct_goal and not opts.perception_only:
+        print("直接避障使用实时位姿与 RViz 目标，跳过栅格地图和 A*。")
     print("顺序："+sequence+(("" if opts.aligned_2861 else " → 障碍点确认")+(" → RViz" if opts.rviz else "")
                             if opts.perception_only else " → PEAK CAN → 底盘 → NeuPAN/桥接"))
     print("CAN：感知模式不使用。" if opts.perception_only else "CAN：按 peak_usb 驱动识别，500000 bit/s；正常的已运行接口不重置。")
@@ -703,6 +731,11 @@ class RosHealth:
 
 
 def no_other_control(health, opts):
+    if opts.direct_goal and (health.publishers("/initial_path") or health.node("/fw_mini_global_planner")
+                             or health.node("/fw_mini_saved_map") or health.node("/fastlio_grid_map")):
+        raise BringupError("请先退出已有的建图、定位或全局选路入口，再启动直接避障。")
+    if opts.aligned_2861 and opts.map_file and health.publishers("/fw_mini/localization_ready"):
+        raise BringupError("手动定位状态已有发布者，请先关闭旧地图入口。")
     if not opts.perception_only and not opts.bridge_only and (
             health.node("/neupan_confirmation") or health.publishers("/neupan/confirmed_obstacles")):
         raise BringupError("已有障碍点确认发布者，请先关闭独立确认窗口，避免与导航重复发布。")
@@ -817,7 +850,9 @@ def bringup(opts, manager, health, interface):
     if opts.perception_only and opts.aligned_2861:
         if opts.rviz:
             manager.start("rviz", plan["rviz"])
-        manager.say("2861 感知、定位和全局地图已就绪。未配置 CAN，未启动底盘、运动桥接或局部规划器。")
+        manager.say("2861 感知预览已就绪。未配置 CAN，未启动底盘、运动桥接或局部规划器。")
+        if opts.build_map:
+            manager.say("完成扫描后保持本窗口运行，另开终端执行 ./script/start_fw_mini_2861_map.sh --save")
         return
     if opts.perception_only:
         if health.node("/neupan_confirmation") or health.publishers("/neupan/confirmed_obstacles"):
@@ -924,6 +959,8 @@ def main(argv=None):
                            if opts.aligned_2861 else sys.executable)
             os.execve(interpreter, [interpreter, marker] + list(sys.argv[1:] if argv is None else argv), env)
         packages = preflight(opts)
+        if opts.aligned_2861 and opts.map_file:
+            print("已校验预建地图", opts.map_file, flush=True)
         interface = None if opts.perception_only else peak_interface(opts.can_interface)
         state = None if opts.perception_only else can_state(interface)
         uri = os.environ.get("ROS_MASTER_URI", "http://localhost:11311")
@@ -964,7 +1001,7 @@ def main(argv=None):
                         bridge_only=opts.bridge_only, rviz=opts.rviz, recording=not opts.no_record,
                         pcd_saving=opts.save_pcd,
                         perception_only=opts.perception_only,
-                        map_mode="loaded_manual" if opts.map_file else "mapping",
+                        map_mode="loaded_manual" if opts.map_file else "mapping" if opts.global_navigation else "direct",
                         loaded_map_file=str(opts.map_file) if opts.map_file else None,
                         map_2d_directory=str(opts.map_2d_dir), map_3d_directory=str(opts.map_3d_dir),
                         perception_sha256=hashlib.sha256((session / "perception.yaml").read_bytes()).hexdigest(),

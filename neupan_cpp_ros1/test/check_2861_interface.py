@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Isolated hardware-interface test. Never launch the vendor driver or publish /ctrl_cmd."""
+import argparse
 import math
 import os
 from pathlib import Path
@@ -11,7 +12,7 @@ import time
 import xmlrpc.client
 
 
-def run():
+def run(mode):
     root = Path(__file__).resolve().parents[2]
     with tempfile.TemporaryDirectory(prefix="fw2861-check-") as d:
         with socket.socket() as sock:
@@ -44,13 +45,26 @@ def run():
                     time.sleep(.1)
             else:
                 raise RuntimeError("master startup timeout")
+            if mode == "saved":
+                import numpy as np
+                from map_bundle import save_bundle
+                saved = save_bundle(np.zeros((120, 160), dtype=np.int8), .05, [-2., -3., 0.],
+                    [[1., 2., .8], [3., 1., .3]], dict(frame="map", ground_plane=[0., 0., 0.],
+                    base_ground_offset=0., base_level_rotation=np.eye(3).tolist()),
+                    Path(d)/"2d", Path(d)/"3d")
+                spawn(["roslaunch", "neupan_cpp_ros1", "fw_mini_global.launch",
+                       "localization_interlock:=true", "map_file:="+str(saved),
+                       "python_prefix:="+str(root/"script/python_2861.sh"),
+                       "config_file:="+str(root/"neupan_cpp_ros1/sim/2861/2861.yaml")])
             spawn(["roslaunch", "neupan_cpp_ros1", "fw_mini_hardware.launch",
+                   "direct_goal:="+str(mode == "direct").lower(),
+                   "require_localization:="+str(mode == "saved").lower(),
                    "aligned_2861:=true", "python_prefix:="+str(root/"script/python_2861.sh"),
                    "config_file:="+str(root/"neupan_cpp_ros1/sim/2861/2861.yaml"),
                    "speed_limit:=0.82", "bridge_output:="+d, "driver_command_topic:=/test2861/sink",
                    "command_topic:=/test2861/request", "scan_topic:=/test2861/scan",
                    "ctrl_feedback_topic:=/test2861/ctrl", "io_feedback_topic:=/test2861/io"])
-            verify(processes)
+            verify(processes, mode)
         except Exception:
             print(log.read_text(errors="replace")[-3600:])
             raise
@@ -65,16 +79,16 @@ def run():
                         p.wait()
 
 
-def verify(processes):
+def verify(processes, mode):
     import rospy
     import rosgraph
-    from geometry_msgs.msg import TransformStamped, PoseStamped, Twist
+    from geometry_msgs.msg import TransformStamped, PoseStamped, PoseWithCovarianceStamped, Twist
     from sensor_msgs.msg import LaserScan
     from nav_msgs.msg import Path as Route
     from diagnostic_msgs.msg import DiagnosticArray
     from tf2_msgs.msg import TFMessage
     from std_msgs.msg import Bool
-    from std_srvs.srv import SetBool
+    from std_srvs.srv import SetBool, Trigger
     from yhs_can_msgs.msg import ctrl_fb, io_fb, ctrl_cmd
 
     rospy.init_node("check_2861", disable_signals=True)
@@ -87,13 +101,22 @@ def verify(processes):
                                     ("request", "/test2861/request", Twist),
                                     ("sink", "/test2861/sink", ctrl_cmd),
                                     ("held", "/neupan_proximity_stop", Bool),
+                                    ("ref", "/initial_path", Route),
+                                    ("localized", "/fw_mini/localization_ready", Bool),
+                                    ("global", "/fw_mini/global_diagnostics", DiagnosticArray),
                                     ("diag", "/neupan_diagnostics", DiagnosticArray),
                                     ("plan", "/neupan_plan", Route))]
     to_ctrl = rospy.Publisher("/test2861/ctrl", ctrl_fb, queue_size=1)
     to_io = rospy.Publisher("/test2861/io", io_fb, queue_size=1)
     to_tf = rospy.Publisher("/tf", TFMessage, queue_size=1)
     to_scan = rospy.Publisher("/test2861/scan", LaserScan, queue_size=1)
-    to_route = rospy.Publisher("/initial_path", Route, queue_size=1)
+    if mode == "path":
+        to_route = rospy.Publisher("/initial_path", Route, queue_size=1)
+    else:
+        to_goal = rospy.Publisher("/neupan_goal", PoseStamped, queue_size=1)
+    if mode == "saved":
+        to_initial = rospy.Publisher("/initialpose", PoseWithCovarianceStamped, queue_size=1)
+        to_estop = rospy.Publisher("/neupan_emergency_stop", Bool, queue_size=1, latch=True)
     path = Route()
     path.header.frame_id = "map"
     for i in range(101):
@@ -104,6 +127,8 @@ def verify(processes):
         path.poses.append(p)
     tf = TransformStamped()
     tf.header.frame_id, tf.child_frame_id = "map", "base_link"
+    if mode == "saved":
+        tf.header.frame_id = "camera_init"
     tf.transform.rotation.w = 1.
     scan = LaserScan()
     scan.header.frame_id = "base_link"
@@ -124,10 +149,13 @@ def verify(processes):
                 to_ctrl.publish(fb)
                 to_io.publish(io_fb())
             if i%5 == 0:
-                path.header.stamp = tf.header.stamp
-                to_route.publish(path)
+                if mode == "path":
+                    path.header.stamp = tf.header.stamp
+                    to_route.publish(path)
                 if sensors:
                     scan.header.stamp = tf.header.stamp
+                    if mode == "saved":
+                        scan.header.stamp -= rospy.Duration(.13)
                     to_scan.publish(scan)
             time.sleep(.02)
             i += 1
@@ -143,23 +171,105 @@ def verify(processes):
             sinks.get("/test2861/sink") != [rospy.get_name()] or
             rospy.get_param("/fw_mini_bridge/command_topic_resolved") != "/test2861/request"):
         raise RuntimeError("test isolation failed")
-    pump(.35)
+    pump(.7)
     enable = rospy.ServiceProxy("/fw_mini_bridge/enable", SetBool)
+    if mode == "saved":
+        assert set(latest) >= {"localized", "global"} and not latest["localized"].data
+        assert pubs.get("/neupan_emergency_stop") == [rospy.get_name()]
+        assert "localization_not_ready" in enable(True).message
+        initial = PoseWithCovarianceStamped()
+        initial.header.frame_id = "map"
+        initial.pose.pose.orientation.w = 1.
+        def align():
+            initial.header.stamp = rospy.Time.now()
+            to_initial.publish(initial)
+            pump(1.4)
+            assert latest["localized"].data and not latest["enabled"].data
+        to_estop.publish(Bool(True))
+        align()
+        assert not enable(True).success
+        to_estop.publish(Bool(False))
+        pump(.3)
+        print("PASS saved map requires manual pose, alignment preserves independent emergency stop")
+    if mode == "direct":
+        assert "/fw_mini/global_map" not in pubs and "/initial_path" not in [
+            k for k, nodes in sinks.items() if "/neupan_node" in nodes]
+        assert pubs.get("/initial_path") == ["/neupan_node"]
     reply = enable(True)
     assert reply.success, reply.message
-    pump(1.2)
+    def goal(age=0.):
+        target = path.poses[-1]
+        target.header.stamp = rospy.Time.now()-rospy.Duration(age)
+        to_goal.publish(target)
+    if mode != "path":
+        pump(.55)
+        assert latest["sink"].ctrl_cmd_x_linear == 0
+        if mode == "direct":
+            goal(5.)
+            pump(.4)
+            assert latest["held"].data and not latest["ref"].poses
+        goal()
+    pump(1.8)
     def status():
         return latest["diag"].status[0].message
-    assert latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear > 0, status()
+    assert latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear > 0, (
+        status(), latest["global"].status[0].message if "global" in latest else mode)
+    if mode == "direct":
+        assert len(latest["ref"].poses) == 2
+    if mode == "saved":
+        assert len(latest["ref"].poses) > 2
+        print("PASS saved paired 2D/3D map, manual alignment, A* and 2861")
     assert len(latest["plan"].poses) >= 15 and not latest["held"].data
     print("PASS isolated bridge disabled by default, synthetic feedback, 2861 planning and forward command to mock sink")
     scan.ranges[355:365] = [.29]*10
+    # Front gap 4.25 cm, rear gap 8 cm. The vehicle is stopped in the feedback.
+    scan.ranges[:4] = scan.ranges[-4:] = [.3275]*4
     pump(.85)
     assert latest["held"].data and latest["sink"].ctrl_cmd_x_linear == 0, status()
+    scan.ranges[355:365] = [5.]*10
+    pump(1.35)
+    assert status() == "proximity_separating" and not latest["held"].data, status()
+    assert 0 < latest["request"].linear.x <= .18001
+    assert 0 < latest["sink"].ctrl_cmd_x_linear <= .18001
+    print("PASS rear gap 8 cm, directional departure through bridge at %.3f m/s" %
+          latest["sink"].ctrl_cmd_x_linear)
+    scan.ranges[355:365] = [.29]*10
+    pump(.65)
+    assert latest["held"].data and latest["sink"].ctrl_cmd_x_linear == 0, status()
+    print("PASS new front obstacle revokes departure")
     scan.ranges = [5.]*720
     pump(1.3)
     assert not latest["held"].data and latest["sink"].ctrl_cmd_x_linear > 0, status()
     print("PASS obstacle hold and fresh-scan recovery")
+    if mode == "direct":
+        assert rospy.ServiceProxy("/neupan_node/cancel", Trigger)().success
+        pump(.5)
+        assert not latest["ref"].poses and latest["held"].data and latest["sink"].ctrl_cmd_x_linear == 0
+        goal()
+        pump(.7)
+        assert latest["sink"].ctrl_cmd_x_linear > 0
+        assert enable(False).success
+        pump(.45)
+        assert enable(True).success
+        pump(.45)
+        assert latest["enabled"].data and not latest["ref"].poses and latest["sink"].ctrl_cmd_x_linear == 0
+        goal()
+        pump(.7)
+        assert latest["sink"].ctrl_cmd_x_linear > 0
+        print("PASS direct goal, no grid, stale goal rejection, cancellation and no restart on re-enable")
+    if mode == "saved":
+        tf.transform.translation.x = .6
+        pump(1.)
+        assert not latest["localized"].data and not latest["enabled"].data
+        assert latest["sink"].ctrl_cmd_x_linear == 0
+        align()
+        assert enable(True).success
+        pump(.5)
+        assert latest["sink"].ctrl_cmd_x_linear == 0
+        goal()
+        pump(1.4)
+        assert latest["sink"].ctrl_cmd_x_linear > 0
+        print("PASS localization jump disarms, recovery requires new pose, enable and goal")
     pump(.7, sensors=False)
     assert latest["sink"].ctrl_cmd_x_linear == 0 and latest["held"].data, status()
     pump(.7, feedback=False)
@@ -169,4 +279,6 @@ def verify(processes):
 
 
 if __name__ == "__main__":
-    run()
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--mode", choices=("path", "direct", "saved"), default="path")
+    run(parser.parse_args().mode)

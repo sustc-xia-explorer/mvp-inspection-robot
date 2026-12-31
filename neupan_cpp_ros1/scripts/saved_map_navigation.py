@@ -51,7 +51,10 @@ def main():
     cloud_pub = rospy.Publisher('saved_cloud', PointCloud2, queue_size=1, latch=True)
     ready_pub = rospy.Publisher('localization_ready', Bool, queue_size=1, latch=True)
     diag_pub = rospy.Publisher('diagnostics', DiagnosticArray, queue_size=1)
-    emergency = rospy.Publisher('emergency_stop', Bool, queue_size=1, latch=True)
+    # 2861 gates the bridge on localization_ready. Never latch or clear an
+    # independent operator stop on a manual pose change. Keep the legacy path.
+    emergency = (None if rospy.get_param('~localization_interlock', False) else
+                 rospy.Publisher('emergency_stop', Bool, queue_size=1, latch=True))
     ready_pub.publish(Bool(False))
 
     grid = OccupancyGrid()
@@ -85,10 +88,14 @@ def main():
             raise ValueError('FAST-LIO position is nonfinite')
         return r, xyz
 
+    def suspend_navigation():
+        ready_pub.publish(Bool(False))
+        if emergency is not None:
+            emergency.publish(Bool(True))
+
     def invalidate(reason):
         state.update(alignment=None, ready=False, reason=reason, last_error=reason)
-        ready_pub.publish(Bool(False))
-        emergency.publish(Bool(True))
+        suspend_navigation()
 
     def bridge(msg):
         with lock:
@@ -132,8 +139,7 @@ def main():
                     raise ValueError('Existing map->camera_init TF: stop its publisher before loading a map')
                 yaw = math.atan2(qr[1, 0], qr[0, 0])
                 alignment = manual_alignment(p.x, p.y, yaw, r, xyz, bundle['metadata'])
-                ready_pub.publish(Bool(False))
-                emergency.publish(Bool(True))
+                suspend_navigation()
                 # Give old scans/paths time to expire across a manual TF jump.
                 state.update(alignment=alignment, generation=state['generation']+1,
                              ready=False, settle_until=now+.8, reason='initial_pose_settling', last_error='')

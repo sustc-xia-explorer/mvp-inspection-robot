@@ -30,7 +30,7 @@ Visualization Manager:
     Alpha: 0.5
     Draw Behind: true
   - Class: rviz/Path
-    Name: Global A-star path
+    Name: Navigation reference (direct or global)
     Enabled: true
     Topic: /initial_path
     Color: 50; 220; 255

@@ -162,8 +162,10 @@ def main():
     from sensor_msgs.msg import LaserScan, PointCloud2
     from sensor_msgs.point_cloud2 import create_cloud_xyz32
     from std_msgs.msg import Bool, Header
+    from std_srvs.srv import Trigger, TriggerResponse
 
     rospy.init_node("neupan_node")
+    direct = rospy.get_param("~direct_goal", False)
     if rospy.get_param("/use_sim_time", False) or rospy.get_param("~speed_limit") != .82:
         raise RuntimeError("2861 hardware requires wall clock and verified speed profile")
     config = Path(rospy.get_param("~config_file"))
@@ -175,6 +177,12 @@ def main():
     lock = threading.Lock()
     inputs = {}
     state = dict(route=None, revision=0, enabled=False, allowed=False, generation=0)
+
+    def set_direct_route(route):
+        # Caller holds lock. A single RViz goal owns a fixed start/goal pair.
+        # The 2861 backend densifies it just like InitialPath::updateInitialPathFromGoal.
+        state.update(route=route, revision=state["revision"]+1)
+        publish_path(reference, route or (), rospy.Time.now())
 
     def receive(msg, key):
         received = time.monotonic()
@@ -192,13 +200,10 @@ def main():
             elif key in ("enabled", "allowed") and state[key] != msg.data:
                 state[key] = msg.data
                 state["generation"] += 1
+                if direct and not msg.data and state["route"]:
+                    set_direct_route(None)
             inputs[key] = (msg, received)
 
-    subs = [rospy.Subscriber(topic, typ, receive, key, queue_size=1, tcp_nodelay=True)
-            for topic, typ, key in (("scan", LaserScan, "scan"), ("/initial_path", Route, "route"),
-                                    ("/fw_mini/measured_cmd_vel", TwistStamped, "motion"),
-                                    ("/fw_mini/bridge_enabled", Bool, "enabled"),
-                                    ("/fw_mini/proximity_guard_alive", Bool, "allowed"))]
     cmd = rospy.Publisher("cmd", Twist, queue_size=1)
     hold = rospy.Publisher("/neupan_proximity_stop", Bool, queue_size=1)
     arrive = rospy.Publisher("/neupan_arrive", Bool, queue_size=1, latch=True)
@@ -256,6 +261,46 @@ def main():
                 raise ValueError("bad_stamp_" + key)
         return msg
 
+    def goal(msg):
+        with lock:
+            try:
+                if not fresh(inputs, "enabled", .5).data or not fresh(inputs, "allowed", MAX_AGE).data:
+                    raise ValueError("enable the bridge before selecting a goal")
+                stamp = msg.header.stamp
+                if (msg.header.frame_id != "map" or stamp.is_zero() or
+                        not -.02 <= (rospy.Time.now()-stamp).to_sec() <= 1.2):
+                    raise ValueError("expected a fresh goal in map")
+                target = planar(msg.pose.position, msg.pose.orientation)
+                start = pose(rospy.Time(0))
+                # Bound allocation in the line interpolator, including malformed RViz inputs.
+                distance = math.hypot(target[0]-start[0], target[1]-start[1])
+                if not .001 <= distance <= 100.:
+                    raise ValueError("invalid direct goal distance")
+                set_direct_route((start, target))
+            except (KeyError, ValueError, tf2_ros.LookupException, tf2_ros.ConnectivityException,
+                    tf2_ros.ExtrapolationException) as exc:
+                set_direct_route(None)
+                rospy.logwarn("Direct goal rejected: %s", exc)
+
+    def cancel(_req):
+        with lock:
+            set_direct_route(None)
+        return TriggerResponse(True, "Direct goal cancelled")
+
+    subs = [rospy.Subscriber(topic, typ, receive, key, queue_size=1, tcp_nodelay=True)
+            for topic, typ, key in (("scan", LaserScan, "scan"),
+                                    ("/fw_mini/measured_cmd_vel", TwistStamped, "motion"),
+                                    ("/fw_mini/bridge_enabled", Bool, "enabled"),
+                                    ("/fw_mini/proximity_guard_alive", Bool, "allowed"))]
+    if direct:
+        reference = rospy.Publisher("/initial_path", Route, queue_size=1, latch=True)
+        subs.extend(rospy.Subscriber(topic, PoseStamped, goal, queue_size=1)
+                    for topic in ("/neupan_goal", "/move_base_simple/goal"))
+        cancel_service = rospy.Service("~cancel", Trigger, cancel)
+    else:
+        subs.append(rospy.Subscriber("/initial_path", Route, receive, "route",
+                                     queue_size=1, tcp_nodelay=True))
+
     with Backend(PACKAGE.parent / "runtime/local_runtime", config, model) as core:
         loaded, finished, last_stamp, previous = None, None, 0, None
         deadline = time.monotonic()
@@ -275,7 +320,8 @@ def main():
                     raise ValueError("bridge_disabled")
                 if not s["allowed"] or not fresh(samples, "allowed", MAX_AGE).data:
                     raise ValueError("proximity_guard_missing")
-                fresh(samples, "route", 1.2)
+                if not direct:
+                    fresh(samples, "route", 1.2)
                 if not s["route"]:
                     raise ValueError("waiting_path")
                 if finished == s["revision"]:
