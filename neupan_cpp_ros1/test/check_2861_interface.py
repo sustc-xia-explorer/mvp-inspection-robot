@@ -55,12 +55,12 @@ def run(mode):
                 spawn(["roslaunch", "neupan_cpp_ros1", "fw_mini_global.launch",
                        "localization_interlock:=true", "map_file:="+str(saved),
                        "python_prefix:="+str(root/"script/python_2861.sh"),
-                       "config_file:="+str(root/"neupan_cpp_ros1/sim/2861/2861.yaml")])
+                       "config_file:="+str(root/"neupan_cpp_ros1/config/fw_mini_2861_field.yaml")])
             spawn(["roslaunch", "neupan_cpp_ros1", "fw_mini_hardware.launch",
                    "direct_goal:="+str(mode == "direct").lower(),
                    "require_localization:="+str(mode == "saved").lower(),
                    "aligned_2861:=true", "python_prefix:="+str(root/"script/python_2861.sh"),
-                   "config_file:="+str(root/"neupan_cpp_ros1/sim/2861/2861.yaml"),
+                   "config_file:="+str(root/"neupan_cpp_ros1/config/fw_mini_2861_field.yaml"),
                    "speed_limit:=0.82", "bridge_output:="+d, "driver_command_topic:=/test2861/sink",
                    "command_topic:=/test2861/request", "scan_topic:=/test2861/scan",
                    "ctrl_feedback_topic:=/test2861/ctrl", "io_feedback_topic:=/test2861/io"])
@@ -83,9 +83,9 @@ def verify(processes, mode):
     import rospy
     import rosgraph
     from geometry_msgs.msg import TransformStamped, PoseStamped, PoseWithCovarianceStamped, Twist
-    from sensor_msgs.msg import LaserScan
+    from sensor_msgs.msg import Imu, LaserScan
     from nav_msgs.msg import Path as Route
-    from diagnostic_msgs.msg import DiagnosticArray
+    from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
     from tf2_msgs.msg import TFMessage
     from std_msgs.msg import Bool
     from std_srvs.srv import SetBool, Trigger
@@ -110,6 +110,8 @@ def verify(processes, mode):
     to_io = rospy.Publisher("/test2861/io", io_fb, queue_size=1)
     to_tf = rospy.Publisher("/tf", TFMessage, queue_size=1)
     to_scan = rospy.Publisher("/test2861/scan", LaserScan, queue_size=1)
+    to_sonar = rospy.Publisher("/neupan/ultrasonic_diagnostics", DiagnosticArray, queue_size=1)
+    to_fusion = rospy.Publisher("/neupan/fusion_diagnostics", DiagnosticArray, queue_size=1)
     if mode == "path":
         to_route = rospy.Publisher("/initial_path", Route, queue_size=1)
     else:
@@ -130,6 +132,17 @@ def verify(processes, mode):
     if mode == "saved":
         tf.header.frame_id = "camera_init"
     tf.transform.rotation.w = 1.
+    if mode == "direct":
+        # Isolated identity mounting. The real tilt is covered by GyroTest.
+        tf.child_frame_id = "body"
+        mount = TransformStamped()
+        mount.header.frame_id, mount.child_frame_id = "body", "base_link"
+        mount.transform.rotation.w = 1.
+        to_imu = rospy.Publisher("/livox/imu", Imu, queue_size=16)
+        imu = Imu()
+        imu.header.frame_id = "livox_frame"
+        imu.linear_acceleration.z = 1.
+        imu.angular_velocity.z = .004
     scan = LaserScan()
     scan.header.frame_id = "base_link"
     scan.angle_min, scan.angle_max = -math.pi, math.pi
@@ -137,18 +150,38 @@ def verify(processes, mode):
     scan.range_min, scan.range_max = .05, 10.
     scan.ranges = [5.]*720
     fb = ctrl_fb(ctrl_fb_gear=6)
-    def pump(seconds, sensors=True, feedback=True):
+    def pump(seconds, sensors=True, feedback=True, interference=False, fusion=True, gyro=True):
         end = time.monotonic()+seconds
         i = 0
         while time.monotonic()<end:
             if any(p.poll() is not None for p in processes):
                 raise RuntimeError("test stack exited")
             tf.header.stamp = rospy.Time.now()
-            to_tf.publish(TFMessage([tf]))
+            if mode == "direct":
+                mount.header.stamp = tf.header.stamp
+                to_tf.publish(TFMessage([tf,mount]))
+                if gyro:
+                    for n in (3,2,1,0):
+                        imu.header.stamp = tf.header.stamp-rospy.Duration(.005*n)
+                        to_imu.publish(imu)
+            else:
+                to_tf.publish(TFMessage([tf]))
             if feedback:
                 to_ctrl.publish(fb)
                 to_io.publish(io_fb())
             if i%5 == 0:
+                for publisher, name in ((to_sonar, "FW-mini ultrasonic"), (to_fusion, "FW-mini fusion")):
+                    if publisher is to_fusion and not fusion:
+                        continue
+                    diag = DiagnosticArray()
+                    diag.header.stamp, diag.header.frame_id = tf.header.stamp, "base_link"
+                    lost = interference and publisher is to_sonar
+                    fields = dict(front_state='outside_window', front_raw='998',
+                                  rear_state='invalid', rear_raw='65534') if lost else {}
+                    diag.status = [DiagnosticStatus(name=name, level=int(lost),
+                                                   message="invalid echo" if lost else "tracking",
+                                                   values=[KeyValue(k,v) for k,v in fields.items()])]
+                    publisher.publish(diag)
                 if mode == "path":
                     path.header.stamp = tf.header.stamp
                     to_route.publish(path)
@@ -195,6 +228,11 @@ def verify(processes, mode):
         assert "/fw_mini/global_map" not in pubs and "/initial_path" not in [
             k for k, nodes in sinks.items() if "/neupan_node" in nodes]
         assert pubs.get("/initial_path") == ["/neupan_node"]
+    pump(.85, interference=True)
+    assert not enable(True).success
+    assert latest["sink"].ctrl_cmd_x_linear == 0
+    pump(.55)
+    assert not latest["enabled"].data
     reply = enable(True)
     assert reply.success, reply.message
     def goal(age=0.):
@@ -216,6 +254,21 @@ def verify(processes, mode):
         status(), latest["global"].status[0].message if "global" in latest else mode)
     if mode == "direct":
         assert len(latest["ref"].poses) == 2
+        def yaw_fields():
+            return {p.key:p.value for p in latest["diag"].status[0].values}
+        imu.angular_velocity.z = -.086
+        pump(.45)
+        values = yaw_fields()
+        assert values.get("yaw_source") == "livox_imu", (status(),values)
+        assert abs(float(values["yaw_used_rad_s"])+.09) < .001
+        assert float(values["yaw_can_rad_s"]) == 0.
+        pump(.45,gyro=False)
+        values = yaw_fields()
+        assert values.get("yaw_source") == "chassis" and values.get("yaw_fallback") == "stale_imu", values
+        imu.angular_velocity.z = .004
+        pump(.5)
+        assert yaw_fields().get("yaw_source") == "livox_imu"
+        print("PASS projected gyro for chassis dropout, stale IMU fallback and recovery")
     if mode == "saved":
         assert len(latest["ref"].poses) > 2
         print("PASS saved paired 2D/3D map, manual alignment, A* and 2861")
@@ -241,6 +294,26 @@ def verify(processes, mode):
     pump(1.3)
     assert not latest["held"].data and latest["sink"].ctrl_cmd_x_linear > 0, status()
     print("PASS obstacle hold and fresh-scan recovery")
+    pump(.25, interference=True)
+    assert latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear > 0, status()
+    assert latest["ref"].poses
+    pump(.35)
+    assert latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear > 0, status()
+    assert latest["ref"].poses
+    print("PASS short A22 interference preserves the moving command and active goal")
+    pump(1.15, interference=True)
+    assert not latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear == 0
+    assert not enable(True).success
+    pump(.55)
+    assert not latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear == 0
+    assert enable(True).success
+    pump(.5)
+    if mode == "direct":
+        assert latest["sink"].ctrl_cmd_x_linear == 0 and not latest["ref"].poses
+        goal()
+        pump(.65)
+    assert latest["sink"].ctrl_cmd_x_linear > 0
+    print("PASS sustained interference times out, healthy packets alone never restart motion")
     if mode == "direct":
         assert rospy.ServiceProxy("/neupan_node/cancel", Trigger)().success
         pump(.5)
@@ -275,6 +348,11 @@ def verify(processes, mode):
     pump(.7, feedback=False)
     assert not latest["enabled"].data and latest["sink"].ctrl_cmd_x_linear == 0, status()
     print("PASS missing scan stops, missing feedback disarms, no real control topic")
+    pump(.6)
+    assert enable(True).success
+    pump(.8, fusion=False)
+    assert not latest["enabled"].data and not enable(True).success
+    print("PASS missing fusion diagnostics disarm with chassis and lidar still live")
     rospy.signal_shutdown("done")
 
 

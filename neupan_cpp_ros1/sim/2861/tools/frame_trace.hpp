@@ -65,6 +65,7 @@ inline void traceFrame(const NeuPANPlanner& planner, const NeuPANPlanner::Info& 
   line << ",\"departure\":" << std::quoted(departure.reason)
        << ",\"departure_count\":" << departure.count
        << ",\"departure_allowed\":" << int(departure.permitted)
+       << ",\"departure_dip_m\":" << departure.max_dip
        << ",\"departure_near\":" << departure.near_points;
   if (departure.near_points && std::isfinite(departure.min_gain))
     line << ",\"departure_min_gain\":" << departure.min_gain;

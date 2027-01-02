@@ -2,9 +2,11 @@
 
 面向四轮转向移动机器人的 ROS 1 导航系统。项目将 NeuPAN 局部规划器部署在工控机 CPU 上，新增 **双阿克曼（Dual Ackermann）运动模型**，用同一套车体几何约束连接全局选路、局部避障和底盘反馈。
 
-**已在 FW-mini 实车上验证低速导航、静态绕障和行人避让。** 实车使用 6 档四轮转向模式。[V7 室内配置](neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml)的参考速度为 0.15 m/s，速度上限为 0.18 m/s。
+**FW-mini 2861 R64 室内导航与避障实车验证已通过。** 采用 6 档双阿克曼四轮转向，在实车上验证了静态绕障、行人横穿、对向避让和到达停车。[实车配置](neupan_cpp_ros1/config/fw_mini_2861_field.yaml) · [直接避障](script/start_fw_mini_2861_direct.sh) · [预建图导航](script/start_fw_mini_2861_map.sh)
 
 ## 实车演示
+
+以下为早期实车测试录像。可查阅 [V7 室内配置](neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml)。
 
 <table>
   <tr>
@@ -26,7 +28,7 @@
 ## 项目亮点
 
 - **C++17 规划核心。** Eigen 执行 DUNE 网络推理，PAN 交替更新障碍约束和预测轨迹，NRMP 通过 OSQP 求解控制量。仓库提供 [FW-mini 权重](neupan_cpp_ros1/models/fw_mini.bin)，规划运行时无需 PyTorch 或 CVXPY。[核心入口](neupan_cpp_ros1/core/include/neupan/neupan_planner.hpp)
-- **双阿克曼四轮转向。** 前后轴对称反向转向。规划器同时约束前进方向、滚动曲率和轮速，普通弯道连续转弯。需要大角度重定向时，先根据实测反馈确认停车，再等待独立的旋转净空许可。[优化约束](neupan_cpp_ros1/core/src/nrmp.cpp) · [底盘接口](neupan_cpp_ros1/scripts/dual_ackermann_hardware.py)
+- **双阿克曼四轮转向。** 前后轴对称反向转向。规划器同时约束前进方向、滚动曲率和轮速，普通弯道连续转弯。当前禁用原地旋转。需要大角度重定向时，查找前进转弯路径，无可用路径则停车等待。[优化约束](neupan_cpp_ros1/core/src/nrmp.cpp) · [底盘接口](neupan_cpp_ros1/scripts/dual_ackermann_hardware.py)
 - **从激光点到避障动作。** 系统按扫描时间匹配 TF，在地图坐标系确认障碍点并根据连续观测估计运动。对横穿目标预测短期占用，对持续挡路目标搜索绕行路径，通道清空后重新接回参考路线。[运动预测](neupan_cpp_ros1/core/src/dynamic_prediction.cpp) · [局部选路](neupan_cpp_ros1/core/src/local_avoidance.cpp)
 
 ### 工控机上的规划耗时
@@ -39,7 +41,7 @@
 | C++ 同模型，开启 FTZ | 2.09 | 7.80 | 9.92 | 56.94 |
 | C++ 双阿克曼 F04 | 2.28 | 4.74 | **7.19** | **31.15** |
 
-FTZ 将极小的非正规浮点数归零。F04 同时改变了运动模型和优化配置，整帧均值加速约 **6.66 倍**。这是 2026-12-21 的[离线对照](neupan_cpp_ros1/test/compare_neupan/run.py)，不含传感器和底盘延迟。F04 的高速参数仅用于实验，实车验证范围为上面的低速工况。
+FTZ 将极小的非正规浮点数归零。F04 同时改变了运动模型和优化配置，整帧均值加速约 **6.66 倍**。这是 2026-12-21 的[离线对照](neupan_cpp_ros1/test/compare_neupan/run.py)，不含传感器和底盘延迟。表中 F04 为早期对照版本。当前实车使用 2861 R64。
 
 ## 快速开始
 
@@ -80,7 +82,9 @@ bash neupan_cpp_ros1/tools/build_ipc.sh core
 
 [2861 仿真工程](neupan_cpp_ros1/sim/2861)独立编译，沿用 [2861 原始参数](neupan_cpp_ros1/sim/2861/2861.yaml)。参考速度为 0.725 m/s，上限为 0.82 m/s，预测 15 步，每步 0.15 s。控制周期为 100 ms，仿真底盘的加速、减速和转向响应延迟分别为 70、50 和 140 ms。此入口不连接实车，实车默认配置保持不变。
 
-[方向脱困判断](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)仅在 10 cm 近障保护已触发且车已停稳后介入。连续三帧确认车身在响应延迟内、起步时和沿预测轨迹运动时均不会靠近近障，且起步能增加净距，才允许以最高 0.18 m/s 脱困。每帧重新检查。常规解除仍要求连续三帧净距至少 14 cm。手动急停和底盘故障不适用该逻辑。
+[方向脱困判断](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)仅在近障保护已触发且车已停稳后介入。连续三帧检查通过后，车辆可沿规划器给出的方向以最高 0.18 m/s 起步。每帧重新检查。仿真配置在 10 cm 触发，常规解除要求连续三帧净距至少 14 cm。手动急停和底盘故障不适用该逻辑。
+
+对落在车身两侧、未检测到运动的点，当前净距和核心保护距离均至少为 8 cm 时，允许短暂的净距回落。响应延迟、0.6 秒起步圆弧及 1.2 秒预测轨迹的回落上限分别为 1、4、5 mm。按各段已经达到的最大净距计算回落，预测末端须恢复且比起点多出至少 1 mm。8 cm 是这项容差的适用下限，原有停车阈值不变。车头和车尾端面以外的点、运动点、拟合轮廓和遮挡轨迹仍执行严格检查。
 
 <details>
 <summary><b>编译、复现与已知限制</b></summary>
@@ -133,7 +137,9 @@ bash script/start_dynamic_avoidance.sh crossing --indoor-v7
 
 #### 2861 实机入口
 
-[一键启动脚本](script/start_fw_mini_2861.sh)在独立环境中运行 2861，原有低速启动入口仍采用 0.18 m/s 上限。2861 的参考速度为 **0.725 m/s**，上限为 **0.82 m/s**，规划频率为 10 Hz。**本版已完成实机静止感知验证和模拟底盘接口测试，尚未进行实车行驶验证。**
+[一键启动脚本](script/start_fw_mini_2861.sh)在独立环境中运行 [2861 实车配置](neupan_cpp_ros1/config/fw_mini_2861_field.yaml)，原有低速入口仍采用 0.18 m/s 上限。2861 的参考速度为 **0.725 m/s**，指令上限为 **0.82 m/s**，规划频率设为 10 Hz。下例用 `--speed-limit 0.12` 同时限制规划和桥接指令。实测轮速可能短时高于指令。
+
+2027 年 1 月 1 日在 i5 工控机上完成 FW-mini 室内实车测试。采用 2861 FIELD-2-R64 配置，行驶内轮转角上限为 64°。实测覆盖直达模式下的选点导航、绕障和停稳到达。
 
 在部署目录下选择一个入口。两种模式都使用 FAST-LIO、360° 雷达与双超声波融合，以及同一个 2861 后端。仅使用 `--check-only` 检查环境，使用 `--preview --rviz` 查看感知。`--hardware` 会给电机上电，可能产生转向动作。仅在现场监护、急停可用、轮周和路径净空时启动。首次使用串口或 CAN 可能需要 sudo。
 
@@ -141,7 +147,7 @@ bash script/start_dynamic_avoidance.sh crossing --indoor-v7
 
 ```bash
 ./script/start_fw_mini_2861_direct.sh --check-only
-./script/start_fw_mini_2861_direct.sh --hardware --rviz
+./script/start_fw_mini_2861_direct.sh --hardware --rviz --speed-limit 0.12
 ```
 
 **预建图，按地图导航**　[地图脚本](script/start_fw_mini_2861_map.sh)的建图模式不启动底盘。扫完后保持建图终端运行，在另一个终端保存。确认保存成功再按 Ctrl+C 关闭建图。下次默认加载上次用 `--save` 保存并校验过的地图。已有配对地图时可以跳过建图，在启动命令后加 `--map-file /绝对路径/地图.yaml`。缺失或损坏的地图会阻止启动。
@@ -152,23 +158,38 @@ bash script/start_dynamic_avoidance.sh crossing --indoor-v7
 # 终端二
 ./script/start_fw_mini_2861_map.sh --save
 # 退出建图后运行
-./script/start_fw_mini_2861_map.sh --hardware --rviz
+./script/start_fw_mini_2861_map.sh --hardware --rviz --speed-limit 0.12
 ```
 
 二维栅格和三维点云默认分别保存在 `~/neupan_maps/2d`、`~/neupan_maps/3d`。车静止时先用 RViz **2D Pose Estimate** 标出车位和车头方向，确认实时点云与地图重合。定位就绪、手动使能后再用 **2D Nav Goal** 选目标，由双阿克曼 A* 选路。定位失效会禁用桥接，重新定位后需重新使能和选目标。首次标注依赖人工对齐。
 
-**使能与停车**　桥接默认禁用。待定位、扫描和 6 档反馈正常，现场操作员在另一个终端执行 `source build/ros2861/activate.bash`，再通过 `/fw_mini_bridge/enable` 手动使能。两种模式均保留 10 cm 近障保护和[方向脱困](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)。近障停车后连续三帧确认可以安全远离近障时，允许以最高 0.18 m/s 脱困。手动急停和底盘故障独立处理。退出前先禁用桥接，再按 Ctrl+C。原 `./script/start_fw_mini_2861.sh --hardware --rviz` 仍可边建图边全局规划。
+**使能与停车**　桥接默认禁用。待定位、扫描和 6 档反馈正常，现场操作员在另一个终端执行 `source build/ros2861/activate.bash`，再通过 `/fw_mini_bridge/enable` 手动使能。两种模式均保留[方向脱困](neupan_cpp_ros1/sim/2861/include/neupan/held_departure.hpp)和独立急停。退出前先禁用桥接，再按 Ctrl+C。原 `./script/start_fw_mini_2861.sh --hardware --rviz --speed-limit 0.12` 仍可边建图边全局规划。
+
+**实车 FIELD-2**　近障停车统一由 C++ 核心判定，触发净距 12 cm，常规解除要求连续三帧净距至少 16 cm。[实车路线管理](neupan_cpp_ros1/scripts/fw_mini_field.py)取消了额外的前向扫掠停车、近点保留与接近限速。14 cm 和 19 cm 仅用于检查当前绕行路线和筛选新路线。核心停车后的起步限速、终点停稳检查和故障联锁继续生效。可在 `/neupan_diagnostics` 查看 `proximity_departure_reason`、`proximity_departure_frames`、`proximity_dip_m` 和 `proximity_departure`。
+
+**到达与错过目标**　规划使用 FAST-LIO 提供的地图位姿和扫描时刻的 TF，轮速用于运动反馈与停稳判定。进入 10 cm 到达圈且路径进度满足要求后，需零指令和连续三帧停稳才发布 `/neupan_arrive=true`。若穿过终点后持续远离，`/neupan_diagnostics` 显示 `goal_missed_hold`。直达模式只在停稳且可向前接近时重新规划一次。若目标在身后且不可前向抵达，车辆保持停车，需重新选目标。
+
+**直达模式重新选路**　离开局部绕行路线 24 cm 或检测到该路线受阻，连续三帧后重新评估候选。1.6 s 内位移不足 6 cm 时也会检查另一侧。切换保留目标，间隔至少 1.2 s，仍要求多帧障碍证据、转弯曲率和净距达标。预建图路线继续由全局规划器管理。可在 `/neupan_diagnostics` 查看 `detour_count`、`detour_reason`、`detour_offset_m` 和 `route_deviation_m`。
+
+**角速度反馈**　在 6 档反馈正常、桥接禁用且车静止时，雷达 IMU 采集约 1 秒的零偏。规划器按 `body → base_link` 的实测旋转将三轴陀螺仪投影到车身竖轴。线速度和底盘安全联锁仍使用原始底盘反馈。未校准、时间戳异常或 IMU 超过 50 ms 未更新时，角速度回退到底盘通道。可在 `/neupan_diagnostics` 查看 `yaw_source`、`yaw_can_rad_s`、`yaw_used_rad_s` 和 `yaw_fallback`。2861 启动时会在 rosbag 中记录 `/livox/imu`。
 
 <details>
 <summary><b>部署同版运行环境和验证接口</b></summary>
 
-[ROS 适配器](neupan_cpp_ros1/scripts/fw_mini_2861.py)用实测底盘反馈、扫描时刻的 TF、当前位姿与参考路线驱动 C++ 后端。它与 644 项仿真共用同一份 2861 ELF、模型和 YAML，因此配置名仍带有 `SIM`。未启动仿真底盘。激光量程为 0.05–10 m，360° 扫描融合双超声波。指令通过 6 档桥接，保留超时、反馈、手柄、急停与近障保护，禁用原地旋转。
+[ROS 适配器](neupan_cpp_ros1/scripts/fw_mini_2861.py)按配置选择独立的实车后端或保留的仿真基线，两者共用 DUNE 模型。激光量程为 0.05–10 m，360° 扫描融合双超声波。指令通过 6 档桥接，保留超时、反馈、手柄、急停与近障保护，禁用原地旋转。
 
-在参考构建机上按上文构建 2861，使用配套的 ROS 1 Python 3.10 包前缀。打包工具校验参考构建和库文件，编译器、编译参数、依赖版本或平台不同可能导致校验失败。仓库不分发二进制库或现场数据。
+在参考构建机上按上文构建当前 2861 实车后端。打包时还需保留原 644 项基线的可执行文件。下例从基线提交单独编译，已有原版时可将 `--backend` 指向原文件。打包工具校验两份可执行文件和库文件，编译器、编译参数、依赖版本或平台不同可能导致校验失败。仓库不分发二进制库或现场数据。
 
 ```bash
+base=$(mktemp -d)
+git archive c7a6b6f neupan_cpp_ros1 | tar -x -C "$base"
+cmake -S "$base/neupan_cpp_ros1/sim/2861" -B "$base/build" -DCMAKE_BUILD_TYPE=Release \
+  -DCMAKE_PREFIX_PATH="$HOME/.local/neupan-noetic" \
+  -DCMAKE_CXX_FLAGS_RELEASE="-O3 -DNDEBUG -mtune=native -ffp-contract=off"
+cmake --build "$base/build" --target neupan_ros1_sim_backend -j 2
 python3 script/bundle_fw_mini_2861.py \
-  --backend build/2861/neupan_ros1_sim_backend \
+  --backend "$base/build/neupan_ros1_sim_backend" \
+  --field-backend build/2861/neupan_ros1_sim_backend \
   --ros-root /path/to/ros1-python310/usr --out runtime
 ```
 
@@ -181,6 +202,10 @@ source build/ros2861/activate.bash
 ./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py
 ./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py --mode direct
 ./script/python_2861.sh neupan_cpp_ros1/test/check_2861_interface.py --mode saved
+# 8 组侧障脱困和 2 组必须停车的闭环测试，只在当前目录写入轨迹
+root=$PWD
+mkdir -p build/2861/side
+(cd build/2861/side && "$root/runtime/py310/run-python" "$root/neupan_cpp_ros1/test/replay_fw_mini_field.py" --side-departure)
 ```
 
 接口测试独立启动回环 ROS master，使用合成反馈和隔离的模拟接收端，不启动底盘驱动。回退时先关闭 2861，再在新终端使用原低速入口。

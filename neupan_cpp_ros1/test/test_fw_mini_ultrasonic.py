@@ -45,8 +45,21 @@ class UltrasonicTest(unittest.TestCase):
         self.assertAlmostEqual(points[1][0], -.3825)
         self.assertAlmostEqual(self.geometry.project(rear)[0][1][0], -.6165)
 
+    def test_no_target_is_a_valid_packet_without_a_range(self):
+        for words in [(0xfffd, 2367, 14, 158), (2367, 0xfffd, 14, 158), (0xfffd, 0xfffd, 0, 0)]:
+            decoded, = Decoder().feed(packet(*words))
+            points, states = self.geometry.project(decoded)
+            self.assertFalse(points)
+            for side, raw in zip(('rear', 'front'), words[:2]):
+                if raw == 0xfffd:
+                    self.assertEqual(states[side+'_state'], 'no_target')
+                    self.assertNotIn(side+'_m', states)
+                    self.assertNotIn(side, full_range_hits(states, .2475, .32))
+                else:
+                    self.assertEqual(states[side+'_state'], 'outside_window')
+
     def test_ignored_words_invalid_values_and_face_limit(self):
-        for raw in (0, 65533, 65534, 65535):
+        for raw in (0, 65534, 65535):
             points, states = self.geometry.project((raw, raw, 100, 100))
             self.assertFalse(points)
             self.assertEqual(states['rear_state'], 'invalid')

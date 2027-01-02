@@ -33,7 +33,12 @@ class Projection:
             distance = raw * scale + bias
             values[side + '_channel'] = channel
             values[side + '_raw'] = raw
-            if raw == 0 or raw >= 0xfffd or not math.isfinite(distance) or distance <= 0:
+            # DYP-A22 V1.0, section 3.1.2. A no-target report is a live
+            # packet with no range. It must never produce a 65.533 m hit.
+            if raw == 0xfffd:
+                values[side + '_state'] = 'no_target'
+                continue
+            if raw == 0 or raw >= 0xfffe or not math.isfinite(distance) or distance <= 0:
                 values[side + '_state'] = 'invalid'
                 continue
             values[side + '_m'] = distance

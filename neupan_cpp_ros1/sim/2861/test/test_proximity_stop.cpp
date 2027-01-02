@@ -15,6 +15,7 @@ class HeldDepartureTest : public ::testing::Test {
   neupan::Mat3X plan{3,7};
   neupan::Mat2X points{2,1};
   neupan::Vec2 cmd{.05,-.07}, measured{0.,0.};
+  double trigger=.10, guard_gap=.071;
   void SetUp() override {
     points << -.169,-.257;
     tracks.velocities=tracks.speed_growth=neupan::Mat2X::Zero(2,1);
@@ -23,13 +24,78 @@ class HeldDepartureTest : public ::testing::Test {
             0.,-.00035,-.012163,-.063619,-.161743,-.282909,-.407;
   }
   bool tick(double stamp,bool held=true) {
-    if (!gate.begin(held,stamp,.10,.14)) return false;
+    if (!gate.begin(held,stamp,trigger,trigger+.04)) return false;
     const bool ok=gate.check(neupan::Vec3::Zero(),points,tracks,plan,.15,.118105,
-                             measured,cmd,.495,.36,.071,.14);
+                             measured,cmd,.495,.36,guard_gap,.14);
     gate.end();
     return ok;
   }
+  void stoppedSide() {
+    // Stopped FW-mini, a side return and the six following NRMP poses
+    // in the vehicle frame. The clearance briefly decreases, then grows.
+    trigger=.12;
+    points << .134669,.276675;
+    guard_gap=.096675;
+    measured << 0.,.00087;
+    cmd << .05,-.035;
+    plan << 0.,.000755,.011104,.049713,.117510,.212957,.326442,
+            0.,-.000002,-.000031,-.000266,-.000084,.003422,.014792,
+            0.,-.000180,-.005357,-.006830,.012227,.061271,.138503;
+  }
 };
+TEST_F(HeldDepartureTest, StationarySideDipNeedsThreeFramesAndRecoveredForecast) {
+  stoppedSide();
+  EXPECT_FALSE(tick(.1)); EXPECT_EQ(gate.count,1);
+  EXPECT_FALSE(tick(.2)); ASSERT_TRUE(tick(.3));
+  EXPECT_GT(gate.max_dip,0.);
+  EXPECT_LE(gate.max_dip,gate.forecast_dip);
+  // Progressive loss spread over many small samples must revoke immediately.
+  plan(1,4)+=.006;
+  EXPECT_FALSE(tick(.4));
+  EXPECT_FALSE(gate.permitted);
+  EXPECT_EQ(gate.count,0);
+}
+TEST_F(HeldDepartureTest, SideParallelCommandNeedsARealExit) {
+  stoppedSide();
+  cmd.y()=0.;
+  measured.setZero();
+  plan.setZero();
+  plan.row(0)<<0.,.001,.011,.05,.117,.21,.32;
+  EXPECT_FALSE(tick(.1)); EXPECT_EQ(gate.count,0);
+  plan.conservativeResize(3,9);
+  plan.col(7)<<.44,0.,0.;
+  plan.col(8)<<.56,0.,0.;
+  EXPECT_FALSE(tick(.2)); EXPECT_FALSE(tick(.3)); ASSERT_TRUE(tick(.4));
+  cmd.y()=.09;
+  EXPECT_FALSE(tick(.5)); EXPECT_EQ(gate.count,0);
+}
+TEST_F(HeldDepartureTest, SideToleranceExcludesCloseMovingAndEndFaceReturns) {
+  stoppedSide();
+  tracks.velocities(1,0)=-.05;
+  EXPECT_FALSE(tick(.1)); EXPECT_EQ(gate.count,0);
+  tracks.velocities.setZero();
+  tracks.speed_growth(1,0)=-.05;
+  EXPECT_FALSE(tick(.2)); EXPECT_EQ(gate.count,0);
+  tracks.speed_growth.setZero();
+  points(1,0)=.2601;
+  guard_gap=.0801;
+  EXPECT_FALSE(tick(.3)); EXPECT_EQ(gate.count,0);
+  stoppedSide();
+  points << .344,0.;
+  EXPECT_FALSE(tick(.4)); EXPECT_EQ(gate.count,0);
+  stoppedSide();
+  points << -.25,.276675;
+  EXPECT_FALSE(tick(.5)); EXPECT_EQ(gate.count,0);
+}
+TEST_F(HeldDepartureTest, NoRatchetingOrLateReentryDuringSideExit) {
+  stoppedSide();
+  EXPECT_FALSE(tick(.1)); EXPECT_FALSE(tick(.2)); ASSERT_TRUE(tick(.3));
+  points(1,0)-=.0049;
+  EXPECT_FALSE(tick(.4)); EXPECT_EQ(gate.count,0);
+  stoppedSide();
+  plan(1,5)=-.09; // clear, then re-enter the release zone
+  EXPECT_FALSE(tick(.5)); EXPECT_EQ(gate.count,0);
+}
 TEST_F(HeldDepartureTest, OnlyAfterStopAndThreeDistinctFrames) {
   for (int i=1;i<=5;++i) EXPECT_FALSE(tick(i*.1,false));
   EXPECT_FALSE(tick(.5)); // same sample as last normal tick

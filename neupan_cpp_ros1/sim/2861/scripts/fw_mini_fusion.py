@@ -15,6 +15,7 @@ from scipy.spatial import cKDTree
 LIDAR, HISTORY, ULTRASOUND, FRONT_GROUND = range(4)
 FIELDS = ('x', 'y', 'z', 'intensity', 'support', 'source', 'age_s', 'channel')
 IDENTITY = np.eye(4)
+NO_TARGET = object()  # A22 reported no target. None still means missing/invalid.
 # Match the height band in livox_scan.launch. A return below that band
 # cannot replace a sonar hit since it will not survive scan projection.
 SCAN_MIN_Z, SCAN_MAX_Z = .03, 1.
@@ -154,6 +155,10 @@ class Fusion:
             observed = to_local(cache[:, :3], at_echo)
             stats['echo_age_s'] = round(stamp - t, 4)
             for (sign, ch), raw, label in zip(self.channels, (front, rear), ('front', 'rear')):
+                if raw is NO_TARGET:
+                    # A fresh status only. Do not project a point or clear LiDAR history.
+                    stats[label] = 'no_target'
+                    continue
                 if raw is None or not np.isfinite(raw) or raw <= 0:
                     continue
                 stats[label+'_m'] = raw
@@ -199,6 +204,8 @@ class Fusion:
 
 def ranges_from_values(values):
     def value(label):
+        if values.get(label+'_state') == 'no_target' and str(values.get(label+'_raw')) == '65533':
+            return NO_TARGET
         if values.get(label+'_state') in ('hit', 'outside_window'):
             return float(values[label+'_m'])
         return None

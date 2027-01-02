@@ -24,6 +24,9 @@ if(BUILD_TESTING)
   target_include_directories(test_proximity_stop PRIVATE ../../src)
   target_link_libraries(test_proximity_stop PRIVATE neupan_2861_core GTest::gtest GTest::gtest_main)
   add_test(NAME proximity_stop COMMAND test_proximity_stop)
+  add_executable(test_steering_feedback test/test_steering_feedback.cpp)
+  target_link_libraries(test_steering_feedback PRIVATE neupan_2861_core GTest::gtest GTest::gtest_main)
+  add_test(NAME steering_feedback COMMAND test_steering_feedback)
 endif()
 
 # Assemble the standalone validators with the repository's model, calibration

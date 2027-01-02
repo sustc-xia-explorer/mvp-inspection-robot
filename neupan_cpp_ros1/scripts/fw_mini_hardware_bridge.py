@@ -14,6 +14,49 @@ from hardware_command_guard import HardwareCommandGuard, ChassisHealth, driver_f
 from dual_ackermann_hardware import RotationLease
 
 
+class FusionInterlock:
+    """Require live A22 packets and a healthy scan after the last probe fault."""
+    def __init__(self, base, probe_timeout):
+        self.base = base
+        self.timeout = {'FW-mini fusion': .3, 'FW-mini ultrasonic': probe_timeout}
+        self.expires = {}
+        self.probe_start = None
+        self.scan_stamp = None
+
+    def receive(self, name, msg, stamp_now, now):
+        stamp = msg.header.stamp.to_sec()
+        lag = stamp_now - stamp
+        limit = self.timeout[name]
+        fresh = (msg.header.frame_id == self.base and stamp > 0 and -.02 <= lag < limit
+                 and len(msg.status) == 1 and msg.status[0].name == name)
+        ok = fresh and msg.status[0].level == 0
+        if name == 'FW-mini ultrasonic':
+            if (fresh and msg.status[0].level == 1 and
+                    getattr(msg.status[0], 'message', '') == 'invalid echo'):
+                values = {v.key: v.value for v in getattr(msg.status[0], 'values', ())}
+                # Drop only 0xFFFE. Do not renew the last good packet's deadline.
+                affected = [side for side in ('front', 'rear')
+                            if values.get(side+'_state') not in ('hit', 'outside_window', 'no_target')]
+                if affected and all(values.get(s+'_state') == 'invalid' and
+                                    values.get(s+'_raw') == '65534' for s in affected):
+                    return
+            if not ok:
+                self.probe_start = None
+            elif self.probe_start is None or now >= self.expires.get(name, 0.):
+                self.probe_start = stamp
+        else:
+            self.scan_stamp = stamp if ok else None
+        self.expires[name] = now + limit - max(0., lag) if ok else 0.
+
+    def check(self, now):
+        if self.probe_start is None or now >= self.expires.get('FW-mini ultrasonic', 0.):
+            return 'ultrasonic_not_ready'
+        if (self.scan_stamp is None or self.scan_stamp < self.probe_start or
+                now >= self.expires.get('FW-mini fusion', 0.)):
+            return 'fusion_not_ready'
+        return ''
+
+
 def main():
     import rospy
     import rosgraph
@@ -48,6 +91,9 @@ def main():
     base=rospy.get_param('~base_frame','base_link');lock=threading.RLock();software_stop=False
     require_localization=rospy.get_param('~require_localization',False)
     localized_at=None
+    require_fusion=rospy.get_param('~require_fusion',False)
+    if require_fusion:
+        sensors=FusionInterlock(base, float(rospy.get_param('/fw_mini_ultrasonic/timeout_s', .7)))
     output=Path(rospy.get_param('~output',str(Path.home()/'neupan_hardware_results'))).expanduser()
     output=output/time.strftime('bridge_%Y%m%d_%H%M%S');output.mkdir(parents=True,exist_ok=False)
     (output/'planner.yaml').write_bytes(config_path.read_bytes())
@@ -118,10 +164,22 @@ def main():
             if guard.enabled and not msg.data:
                 guard.stop('localization_not_ready')
 
+    def sensor_status(msg, name):
+        with lock:
+            now=time.monotonic()
+            sensors.receive(name,msg,rospy.Time.now().to_sec(),now)
+            reason=sensors.check(now)
+            if reason and guard.enabled:
+                guard.stop(reason)
+                enabled_pub.publish(Bool(False))
+                rospy.logwarn('Bridge disabled: %s. Check sensors and re-enable manually.',reason)
+
     def interlock(now):
         problem=health.check(now,gear)
         if require_localization and (localized_at is None or not 0 <= now-localized_at <= .6):
             return problem or 'localization_not_ready'
+        if require_fusion:
+            return problem or sensors.check(now)
         return problem
 
     def enable(req):
@@ -163,6 +221,11 @@ def main():
     if require_localization:
         subscribers.append(rospy.Subscriber('/fw_mini/localization_ready',Bool,localization,
                                              queue_size=1,tcp_nodelay=True))
+    if require_fusion:
+        for topic, name in (('/neupan/ultrasonic_diagnostics','FW-mini ultrasonic'),
+                            ('/neupan/fusion_diagnostics','FW-mini fusion')):
+            subscribers.append(rospy.Subscriber(topic,DiagnosticArray,sensor_status,name,
+                                                 queue_size=4,tcp_nodelay=True))
     service=rospy.Service('~enable',SetBool,enable)
     rotation_service=rospy.Service('~allow_rotation',SetBool,allow_rotation)
     rospy.loginfo('FW-mini %s bridge DISABLED. Explicit gear=%d, speed cap=%.3f m/s, output=%s',model,gear,cap,output)

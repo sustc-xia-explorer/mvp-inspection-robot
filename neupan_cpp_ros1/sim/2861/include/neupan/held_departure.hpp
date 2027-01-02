@@ -8,22 +8,27 @@
 
 namespace neupan {
 // A short, revocable permission to follow the solver out of a proximity
-// hold. The ordinary 10 cm trigger stays in charge before the first stop.
+// hold. The configured trigger stays in charge before the first stop.
 class HeldDeparture {
  public:
   static constexpr double max_speed=.18; // m/s, only while leaving the hold
   static constexpr double minimum_gap=.03; // no departure in the high-risk band
   static constexpr double min_progress=.001;
+  // Only for a stationary return alongside the straight part of the body.
+  static constexpr double side_floor=.080;
+  static constexpr double forecast_dip=.005;
+  static constexpr double command_dip=.004;
+  static constexpr double lag_dip=.001;
   static constexpr double scan_noise=.01;
   static constexpr int confirmations=3;
   const char* reason="inactive";
   int count=0, near_points=0;
   bool permitted=false;
-  double closest=0., min_gain=0.;
+  double closest=0., min_gain=0., max_dip=0.;
 
   void reset() { *this=HeldDeparture{}; }
   bool begin(bool held,double stamp,double trigger,double release) {
-    permitted=false;checked_=false;near_points=0;closest=min_gain=0.;
+    permitted=false;checked_=false;near_points=0;closest=min_gain=max_dip=0.;
     if (!held) {
       reset();
       if (std::isfinite(stamp)) last_stamp_=stamp;
@@ -49,8 +54,8 @@ class HeldDeparture {
              const Mat3X& plan,double dt,double age,const Vec2& measured,const Vec2& command,
              double length,double width,double guard_gap,double response) {
     checked_=true;
-    if (!moving_ && (std::abs(measured.x())>.003 || std::abs(measured.y())>.008))
-      return reject("braking");
+    const bool stopped=std::abs(measured.x())<=.003 && std::abs(measured.y())<=.008;
+    if (!moving_ && !stopped) return reject("braking");
     if (!pose.allFinite() || !measured.allFinite() || !command.allFinite() ||
         command.x()<.001 || command.x()>max_speed+1e-6 || measured.x()<-.001 ||
         !plan.allFinite() || plan.cols()<3 || !(dt>0.) || !points.cols() ||
@@ -89,7 +94,9 @@ class HeldDeparture {
     sampleArc(lag,measured,response);
     Vec3 previous=pose;
     const int sub=std::max(1,int(std::ceil(dt/.02)));
-    const int steps=std::min(int(plan.cols()-1),int(std::ceil(.9/dt)));
+    const int normal_steps=std::min(int(plan.cols()-1),int(std::ceil(.9/dt)));
+    // A side hit can stay parallel until the rear corner has passed it.
+    const int steps=std::min(int(plan.cols()-1),int(std::ceil(1.2/dt)));
     forecast.reserve(steps*sub);
     for (int k=1;k<=steps;++k) {
       Vec3 delta=plan.col(k)-previous;
@@ -101,31 +108,53 @@ class HeldDeparture {
 
     closest=std::numeric_limits<double>::infinity();
     min_gain=std::numeric_limits<double>::infinity();
-    auto safe=[&](const Vec2& point,const Vec2& velocity,double radius) {
+    auto safe=[&](const Vec2& point,const Vec2& velocity,double radius,bool static_hit=false) {
       const Vec2 now=point+age*velocity;
       const double gap=origin.gap(now,a,b)-radius;
       if (!(gap>minimum_gap)) return false;
       const bool near=gap<release_;
       closest=std::min(closest,gap);
       if (near) ++near_points;
-      auto separates=[&](const std::vector<Sample>& path,bool require_gain) {
-        double last=gap;
-        for (const auto& sample:path) {
+      const Vec2 d=now-origin.position;
+      const bool side=static_hit && near && gap>=side_floor && guard_gap>=side_floor &&
+          std::abs(origin.c*d.x()+origin.s*d.y())<a;
+      auto separates=[&](const std::vector<Sample>& path,bool require_gain,double allowance,
+                         std::size_t limit=std::numeric_limits<std::size_t>::max()) {
+        double last=gap, peak=gap;
+        const auto n=std::min(limit,path.size());
+        for (std::size_t j=0;j<n;++j) {
+          const auto& sample=path[j];
           const double next=sample.gap(now+sample.t*velocity,a,b)-radius;
-          // Each close return must recede, including at the rear corners.
-          // A different obstacle must stay outside the protection zone.
-          if (near ? next+1e-7<std::min(last,release_) : next<trigger_) return false;
+          if (!std::isfinite(next)) return false;
+          if (!near) {
+            if (next<trigger_) return false;
+          } else {
+            // Bound the entire dip from the best clearance, never per sample.
+            // After leaving the release zone, no re-entry is allowed.
+            const double drop=std::min(peak,release_)-next;
+            if (drop>1e-7) {
+              if (drop>allowance || next<side_floor || peak>=release_ ||
+                  next<best_gap_-forecast_dip) return false;
+              max_dip=std::max(max_dip,drop);
+            }
+            peak=std::max(peak,next);
+          }
           last=next;
         }
         if (!near || !require_gain) return true;
         min_gain=std::min(min_gain,last-gap);
-        return last-gap>=min_progress;
+        return last-gap>=min_progress && last+1e-7>=std::min(peak,release_);
       };
-      return separates(lag,false) && separates(arc,true) && separates(forecast,true);
+      // Close to the body centre a side point changes from ahead to behind.
+      // Bound lag and command drift more tightly than the longer forecast.
+      return separates(lag,false,side ? lag_dip : 0.) &&
+             separates(arc,!side,side ? command_dip : 0.) &&
+             separates(forecast,true,side ? forecast_dip : 0.,(side ? steps : normal_steps)*sub);
     };
     for (Eigen::Index i=0;i<points.cols();++i) {
       // Do not rely on a track moving away to justify a departure.
-      if (!safe(points.col(i),Vec2::Zero(),0.)) return reject("scan_sweep");
+      const bool fixed=tracks.velocities.col(i).isZero() && tracks.speed_growth.col(i).isZero();
+      if (!safe(points.col(i),Vec2::Zero(),0.,fixed)) return reject("scan_sweep");
       if (!tracks.velocities.col(i).isZero() && !safe(points.col(i),tracks.velocities.col(i),0.))
         return reject("motion_sweep");
       if (!tracks.speed_growth.col(i).isZero() &&

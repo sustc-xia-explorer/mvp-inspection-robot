@@ -4,9 +4,11 @@ import math
 from pathlib import Path
 import sys
 import unittest
+from types import SimpleNamespace
 import yaml
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
 from hardware_command_guard import HardwareCommandGuard, driver_fields
+from fw_mini_hardware_bridge import FusionInterlock
 from dual_ackermann_hardware import DualHardwareLimiter, RotationLease
 
 
@@ -16,6 +18,63 @@ def robot():
 
 
 class DualHardwareTests(unittest.TestCase):
+    def test_only_a22_interference_can_wait_until_the_last_good_deadline(self):
+        raw, fused = "FW-mini ultrasonic", "FW-mini fusion"
+        def send(name, t, level=0, reason="invalid echo", **fields):
+            header = SimpleNamespace(frame_id="base_link", stamp=SimpleNamespace(to_sec=lambda: t))
+            status = SimpleNamespace(name=name, level=level, message=reason,
+                                     values=[SimpleNamespace(key=k, value=v) for k,v in fields.items()])
+            gate.receive(name, SimpleNamespace(header=header, status=[status]), t, t)
+
+        for side, other in (('front', 'rear'), ('rear', 'front')):
+            gate = FusionInterlock("base_link", .7)
+            fields = {side+'_state':'invalid', side+'_raw':'65534',
+                      other+'_state':'outside_window', other+'_raw':'998'}
+            send(raw, .9, 1, **fields)
+            send(fused, .91)
+            self.assertEqual(gate.check(.92), 'ultrasonic_not_ready')
+            send(raw, 1.)
+            send(fused, 1.1)
+            send(raw, 1.2, 1, **fields)
+            self.assertEqual(gate.check(1.25), '')
+            send(raw, 1.4, 1, **fields)
+            send(fused, 1.5)
+            send(raw, 1.6, 1, **fields)
+            self.assertEqual(gate.check(1.69), '')
+            self.assertEqual(gate.check(1.71), 'ultrasonic_not_ready')
+            send(raw, 1.8)
+            self.assertEqual(gate.check(1.81), 'fusion_not_ready')
+            send(fused, 1.9)
+            self.assertEqual(gate.check(1.91), '')
+            fields.update({other+'_state':'invalid', other+'_raw':'65535'})
+            send(raw, 2., 1, **fields)
+            self.assertEqual(gate.check(2.), 'ultrasonic_not_ready')
+
+    def test_fusion_interlock_blocks_stale_or_interfered_commands(self):
+        gate = FusionInterlock("base_link", .7)
+        raw, fused = "FW-mini ultrasonic", "FW-mini fusion"
+        def send(name, stamp, now, level=0):
+            header = SimpleNamespace(frame_id="base_link", stamp=SimpleNamespace(to_sec=lambda: stamp))
+            msg = SimpleNamespace(header=header, status=[SimpleNamespace(level=level, name=name)])
+            gate.receive(name, msg, now, now)
+        self.assertTrue(gate.check(1.))
+        send(raw, 1., 1.)
+        send(fused, 1.1, 1.2)
+        self.assertFalse(gate.check(1.2))
+        send(raw, 1.25, 1.25, 1)
+        send(fused, 1.24, 1.3)
+        self.assertTrue(gate.check(1.3))
+        send(raw, 1.4, 1.4)
+        send(fused, 1.34, 1.45)
+        self.assertTrue(gate.check(1.45))
+        send(fused, 1.5, 1.55)
+        self.assertFalse(gate.check(1.55))
+        self.assertTrue(gate.check(1.81))
+        send(fused, 1.5, 1.9)
+        self.assertTrue(gate.check(1.9))
+        send(fused, 2.11, 2.12)
+        self.assertTrue(gate.check(2.12))
+
     def test_gear6_and_radians_to_driver_degrees(self):
         self.assertEqual(driver_fields((.04,.2),6,'dual_ackermann'),(6,.04,math.degrees(.2),0.))
         for action,gear in [((.01,.2),8),((-.01,0.),6)]:

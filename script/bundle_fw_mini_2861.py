@@ -53,6 +53,10 @@ def bundle(root, args):
     shutil.copy(args.backend, cpp/'neupan_ros1_sim_backend')
     manifest(cpp, sorted(cpp.iterdir()), root/'cpp.sha256',
              'c48292fb5546045c181b58f507dd0a822426c8fe4fc3b9b98e1c62334d18adff')
+    if args.field_backend:
+        if digest(args.field_backend) != '578073cf14d71949d6d8dd31eaa96974c636abc541566ed38425f41253e6e34c':
+            raise RuntimeError('Different field backend')
+        shutil.copy(args.field_backend,cpp/'neupan_ros1_field_backend')
     tf = args.ros_root/'lib/python3/dist-packages/tf2_py'
     for name in ('__init__.py','_tf2.cpython-310-x86_64-linux-gnu.so'):
         shutil.copy(tf/name, ros/'tf2_py'/name)
@@ -90,6 +94,7 @@ def bundle(root, args):
 if __name__ == '__main__':
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument('--backend', required=True, type=Path)
+    p.add_argument('--field-backend', type=Path, help='Map anchored executable for real FW-mini navigation')
     p.add_argument('--ros-root', type=Path, required=True, help="ROS 1 Python 3.10 package prefix")
     p.add_argument('--prefix', type=Path, default=Path.home()/'.local/neupan-noetic')
     p.add_argument('--out', type=Path, required=True)

@@ -6,8 +6,26 @@
 #include <array>
 #include <cmath>
 #include <limits>
+#include <optional>
 
 namespace neupan {
+
+// ROS ticks jitter even when the underlying feedback sampler is regular.
+// Quantize only the observer's integration grid, never the elapsed time used
+// by the optimizer, odometry, dynamic tracks or steering slew limits. A
+// missing tick must not be interpreted as a new, slower controller.
+inline int feedbackGrid(double elapsed,double nominal,double sample,const Vec3& lag) {
+  if (!(sample>0. && elapsed>0.) || !std::isfinite(elapsed)) return 0;
+  const double target=nominal>0. ? nominal : elapsed;
+  const double n=std::round(target/sample);
+  if (!(n>=1. && n<=12.)) return 0;
+  const double period=n*sample;
+  if (nominal>0. && std::abs(period-nominal)>1.e-9) return 0;
+  const double jitter=std::min(.25*sample,.05*period);
+  if (std::abs(elapsed-period)>jitter+1.e-9 ||
+      lag.head<2>().maxCoeff()>period || lag.z()>2.*period) return 0;
+  return static_cast<int>(n);
+}
 
 // A delayed angle observer supplies a hypothesis about drive inhibition.
 // Its only inputs are historical commands, elapsed time and body rates.
@@ -16,6 +34,28 @@ namespace neupan {
 struct FeedbackAngles {
   Vec2 front=Vec2::Zero();
   bool held=false,valid=false;
+  // Invert the symmetric four-wheel kinematics only for two compatible
+  // forward twists. Below the field standstill threshold yaw / speed is
+  // dominated by sensor noise.
+  static std::optional<Vec2> rollingEstimate(const Vec2& motion,const Vec2& adjacent,
+                                            double max_change,const DualAckermannLimits& d) {
+    if (!motion.allFinite() || !adjacent.allFinite() ||
+        motion.x()<.005 || adjacent.x()<.005) return std::nullopt;
+    auto angles=[&](const Vec2& u) {
+      const double y=.5*d.axle_distance*u.y(),x=.5*d.track_width*u.y();
+      return Vec2(std::atan2(y,u.x()-x),std::atan2(y,u.x()+x));
+    };
+    const Vec2 a=angles(motion),b=angles(adjacent);
+    if (a.cwiseAbs().maxCoeff()<=d.steering_limit && b.cwiseAbs().maxCoeff()<=d.steering_limit &&
+        (a-b).cwiseAbs().maxCoeff()<=max_change) return a;
+    return std::nullopt;
+  }
+  // After a gap the wheels need not point straight. Seed the beginning of
+  // the first usable interval; inhibition and NRMP's dwell checks still run.
+  void seedRolling(const Vec2& start,const Vec2& end,double dt,const DualAckermannLimits& d) {
+    if (valid || held || !(dt>0.)) return;
+    if (auto a=rollingEstimate(start,end,dt*d.steering_rate,d)) front=*a;
+  }
   bool inhibited(const Vec2& command,const Vec2& motion,double h,
                  const DualAckermannLimits& d) {
     Vec2 delta=Vec2::Zero();

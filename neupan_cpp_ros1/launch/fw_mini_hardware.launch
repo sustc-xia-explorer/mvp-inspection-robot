@@ -51,6 +51,7 @@
     </include>
   </group>
   <node launch-prefix="$(arg python_prefix)" pkg="neupan_cpp_ros1" type="fw_mini_hardware_bridge.py" name="fw_mini_bridge" output="screen" required="true">
+    <param name="require_fusion" value="$(arg aligned_2861)" />
     <param name="require_localization" value="$(arg require_localization)" />
     <param name="config_file" value="$(arg config_file)" />
     <param name="ctrl_gear" type="int" value="$(arg ctrl_gear)" />

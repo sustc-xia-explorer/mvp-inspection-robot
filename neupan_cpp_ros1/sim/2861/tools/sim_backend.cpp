@@ -168,7 +168,13 @@ int main(int argc, char** argv) {
                  <<",\"proximity_trigger\":"<<guard.trigger
                  <<",\"proximity_stop\":"<<(guard.stop.active() && !guard.departure.permitted)
                  <<",\"proximity_departure\":"<<guard.departure.permitted
+                 <<",\"proximity_departure_reason\":"<<std::quoted(guard.departure.reason)
+                 <<",\"proximity_departure_frames\":"<<guard.departure.count
+                 <<",\"proximity_dip_m\":"<<guard.departure.max_dip
                  <<",\"proximity_clear_frames\":"<<guard.stop.clearFrames()
+                 <<",\"goal_speed_cap\":"<<info.goal_speed_cap
+                 <<",\"planning_pose\":["<<info.planning_pose.x()<<','<<info.planning_pose.y()
+                 <<','<<info.planning_pose.z()<<']'
                  <<",\"dynamic_tracks\":"<<info.dynamic_tracks
                  <<",\"observing\":"<<info.observing
                  <<",\"oncoming\":"<<info.oncoming
@@ -176,6 +182,15 @@ int main(int argc, char** argv) {
                  <<",\"approach_cap\":"<<info.approach_cap
                  <<",\"nrmp_primary\":"<<planner.config().dynamic_avoidance.nrmp_primary
                  <<",\"solved_zero_seconds\":"<<info.solved_zero_seconds
+                 <<",\"control_interval_s\":"<<info.control_interval_s
+                 <<",\"feedback_grid_samples\":"<<info.feedback_grid_samples
+                 <<",\"steering_estimate_valid\":"<<info.steering_estimate_valid
+                 <<",\"steering_estimate_held\":"<<info.steering_estimate_held
+                 <<",\"steering_aligning\":"<<info.steering_aligning
+                 <<",\"steering_synced\":"<<info.steering_synced
+                 <<",\"steering_rolling_sync\":"<<info.steering_rolling_sync
+                 <<",\"steering_angles_rad\":["<<info.steering_angles.x()<<','<<info.steering_angles.y()<<']'
+                 <<",\"steering_band\":["<<info.steering_band.x()<<','<<info.steering_band.y()<<']'
                  <<",\"seed_heading\":"<<info.seed_heading
                  <<",\"prediction_steps\":"<<info.opt_u.cols()
                  <<",\"terminal_v\":"<<(info.opt_u.cols() ? info.opt_u(0,info.opt_u.cols()-1) : 0.)

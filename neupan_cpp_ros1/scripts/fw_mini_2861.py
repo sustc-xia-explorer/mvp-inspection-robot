@@ -18,6 +18,9 @@ PACKAGE = Path(__file__).resolve().parents[1]
 ELF = "neupan_ros1_sim_backend"
 ELF_HASH = "17dd01ef676aa709705ff2cb7a4922258971554dd128bc710be6283c6957e0e6"
 CONFIG_HASH = "d260bb57207d0df7590f2375b7ea7f09cea9dbb265d43ebfaf037d84cada62b2"
+FIELD_CONFIG_HASH = "498fa39f68a60bfe0068a33bb15110fca04249f7ea654bfbb8bdc5f65edec975"
+FIELD_ELF = "neupan_ros1_field_backend"
+FIELD_ELF_HASH = "578073cf14d71949d6d8dd31eaa96974c636abc541566ed38425f41253e6e34c"
 MODEL_HASH = "dd98ab315040042e52ddb8405552e7e6e681ddf2088f7793b25b2de27445f2d8"
 VERSIONS = ("3.10.12", "1.21.5", "1.8.0", "5.4.1")
 PERIOD = .1
@@ -41,7 +44,13 @@ def verify_installation(pkg, config, model):
     if versions != VERSIONS or any(not Path(m.__file__).resolve().is_relative_to(rt)
                                   for m in (np, scipy, yaml, tf2_py, netifaces)):
         raise RuntimeError("Incorrect Python environment " + str(versions))
-    check_hash(config, CONFIG_HASH)
+    field = hashlib.sha256(config.read_bytes()).hexdigest() == FIELD_CONFIG_HASH
+    if field:
+        check_hash(rt / "local_runtime" / FIELD_ELF, FIELD_ELF_HASH)
+        from fw_mini_field import FieldSupervisor
+        FieldSupervisor(yaml.safe_load(config.read_bytes()), True)
+    else:
+        check_hash(config, CONFIG_HASH)
     check_hash(model, MODEL_HASH)
     check_hash(rt / "local_runtime" / ELF, ELF_HASH)
     for name, folder, digest in (
@@ -56,15 +65,20 @@ def verify_installation(pkg, config, model):
     Rotation.identity()
     with Backend(rt / "local_runtime", config, model) as probe:
         probe.call("COVERAGE 0", "ACK", timeout=2.)
-    print("2861 / HeldDeparture /", ELF_HASH[:12], "Python, NumPy, SciPy, PyYAML", *versions)
+    print("2861 /", "MAP-FIELD" if field else "HeldDeparture",
+          (FIELD_ELF_HASH if field else ELF_HASH)[:12], "Python, NumPy, SciPy, PyYAML", *versions)
 
 
 class Backend:
     """Communicate with the same ELF used by the validators, with bounded pipe I/O."""
     def __init__(self, lib, config, model):
+        field = hashlib.sha256(config.read_bytes()).hexdigest() == FIELD_CONFIG_HASH
+        elf = FIELD_ELF if field else ELF
+        check_hash(config, FIELD_CONFIG_HASH if field else CONFIG_HASH)
+        check_hash(lib / elf, FIELD_ELF_HASH if field else ELF_HASH)
         env = {k: v for k, v in os.environ.items() if not k.startswith(("LD_", "NEUPAN_"))}
         self.proc = subprocess.Popen([lib / "ld-linux-x86-64.so.2", "--inhibit-cache",
-                                     "--library-path", lib, lib / ELF, config, model,
+                                     "--library-path", lib, lib / elf, config, model,
                                      "--extended-diagnostics"], stdin=subprocess.PIPE,
                                     stdout=subprocess.PIPE, bufsize=0, env=env)
         for stream in (self.proc.stdin, self.proc.stdout):
@@ -124,7 +138,8 @@ class Backend:
         plan = json.loads(self.call("PLAN"))
         if not 0 <= v <= .82001 or abs(w) > .95001 or reply[10] == 2:
             raise RuntimeError("Rejected 2861 motion outside rolling envelope")
-        held = bool(stop or status["proximity_stop"] or (not solved and not reply[9]))
+        # The stopped terminal branch returns before running a QP.
+        held = bool(stop or status["proximity_stop"] or (not solved and not reply[9] and not arrived))
         if held or arrived:
             v, w = 0., 0.
         return (v, w), held, bool(arrived), status, plan
@@ -159,19 +174,26 @@ def main():
     from diagnostic_msgs.msg import DiagnosticArray, DiagnosticStatus, KeyValue
     from geometry_msgs.msg import Twist, TwistStamped, PoseStamped, PolygonStamped, Point32
     from nav_msgs.msg import Path as Route
-    from sensor_msgs.msg import LaserScan, PointCloud2
+    from sensor_msgs.msg import Imu, LaserScan, PointCloud2
     from sensor_msgs.point_cloud2 import create_cloud_xyz32
     from std_msgs.msg import Bool, Header
     from std_srvs.srv import Trigger, TriggerResponse
 
     rospy.init_node("neupan_node")
     direct = rospy.get_param("~direct_goal", False)
-    if rospy.get_param("/use_sim_time", False) or rospy.get_param("~speed_limit") != .82:
+    speed_limit = float(rospy.get_param("~speed_limit"))
+    if rospy.get_param("/use_sim_time", False) or not 0. < speed_limit <= .82:
         raise RuntimeError("2861 hardware requires wall clock and verified speed profile")
     config = Path(rospy.get_param("~config_file"))
     model = Path(rospy.get_param("~dune_checkpoint"))
     verify_installation(PACKAGE, config, model)
-    body = yaml.safe_load(config.read_bytes())["robot"]
+    profile = yaml.safe_load(config.read_bytes())
+    body = profile["robot"]
+    policy = yaw_sensor = None
+    if "field" in profile:
+        from fw_mini_field import BodyYawRate, FieldSupervisor
+        policy = FieldSupervisor(profile, direct)
+        yaw_sensor = BodyYawRate(profile["field"]["yaw_feedback"])
     tf = tf2_ros.Buffer(rospy.Duration(5.))
     listener = tf2_ros.TransformListener(tf)
     lock = threading.Lock()
@@ -204,6 +226,24 @@ def main():
                     set_direct_route(None)
             inputs[key] = (msg, received)
 
+    def receive_imu(msg):
+        now = rospy.Time.now().to_sec()
+        with lock:
+            if msg.angular_velocity_covariance[0] < 0:
+                yaw_sensor.reject("imu_unavailable")
+                return
+            # Collect only while the independently guarded bridge is disabled.
+            parked = False
+            if "motion" in inputs and "enabled" in inputs:
+                motion, at = inputs["motion"]
+                enabled, since = inputs["enabled"]
+                tick = time.monotonic()
+                parked = (not enabled.data and tick-since < .5 and tick-at < .1
+                          and abs(motion.twist.linear.x)<.004 and abs(motion.twist.angular.z)<.008)
+            w, a = msg.angular_velocity, msg.linear_acceleration
+            yaw_sensor.observe(msg.header.stamp.to_sec(),now,msg.header.frame_id,
+                               (w.x,w.y,w.z),(a.x,a.y,a.z),parked)
+
     cmd = rospy.Publisher("cmd", Twist, queue_size=1)
     hold = rospy.Publisher("/neupan_proximity_stop", Bool, queue_size=1)
     arrive = rospy.Publisher("/neupan_arrive", Bool, queue_size=1, latch=True)
@@ -220,7 +260,8 @@ def main():
     def send(reason, blocked=True, reached=False, action=(0., 0.), status=None):
         vel = Twist()
         if not blocked and not reached:
-            vel.linear.x, vel.angular.z = action
+            scale = min(1.,speed_limit/max(action[0],1.e-12))
+            vel.linear.x, vel.angular.z = action[0]*scale,action[1]*scale
         hold.publish(Bool(blocked or reached))
         cmd.publish(vel)
         arrive.publish(Bool(reached))
@@ -228,10 +269,21 @@ def main():
         footprint.publish(box)
         info = DiagnosticStatus(name="NeuPAN 2861", hardware_id="FW-mini", message=reason,
                                 level=DiagnosticStatus.WARN if blocked else DiagnosticStatus.OK)
-        fields = dict(backend=ELF_HASH[:12], period_s=PERIOD)
+        fields = dict(backend=(FIELD_ELF_HASH if policy else ELF_HASH)[:12], period_s=PERIOD)
         if status:
-            for k in ("proximity_stop", "proximity_departure", "proximity_clear_frames", "dynamic_tracks"):
-                fields[k] = status[k]
+            for k in ("proximity_stop", "proximity_departure", "proximity_clear_frames", "dynamic_tracks",
+                      "proximity_departure_reason", "proximity_departure_frames", "proximity_dip_m",
+                      "goal_speed_cap", "planning_pose", "tf_stamp", "scan_age_s", "goal_distance_m",
+                      "past_goal_m", "goal_reanchored", "goal_retry", "restart_speed_cap",
+                      "static_approach",
+                      "control_interval_s", "feedback_grid_samples", "steering_estimate_valid",
+                      "steering_estimate_held", "steering_aligning", "steering_synced",
+                      "steering_angles_rad", "steering_band", "steering_rolling_sync",
+                      "detour_count", "detour_reason", "detour_offset_m", "route_deviation_m",
+                      "route_blocked_frames", "yaw_source", "yaw_fallback", "yaw_used_rad_s",
+                      "yaw_can_rad_s", "yaw_imu_rad_s", "yaw_age_s", "yaw_bias_rad_s"):
+                if k in status:
+                    fields[k] = status[k]
         info.values = [KeyValue(k, str(v)) for k, v in fields.items()]
         diag.publish(DiagnosticArray(header=Header(stamp=box.header.stamp), status=[info]))
 
@@ -245,11 +297,12 @@ def main():
             path.poses.append(p)
         pub.publish(path)
 
-    def pose(stamp):
+    def pose(stamp, with_time=False):
         tr = tf.lookup_transform("map", "base_link", stamp, rospy.Duration(.045))
         if tr.header.stamp.is_zero() or not -.02 <= (rospy.Time.now()-tr.header.stamp).to_sec() <= MAX_AGE:
             raise ValueError("stale_pose")
-        return planar(tr.transform.translation, tr.transform.rotation)
+        value = planar(tr.transform.translation, tr.transform.rotation)
+        return (value,tr.header.stamp.to_sec()) if with_time else value
 
     def fresh(samples, key, limit):
         msg, received = samples[key]
@@ -292,6 +345,9 @@ def main():
                                     ("/fw_mini/measured_cmd_vel", TwistStamped, "motion"),
                                     ("/fw_mini/bridge_enabled", Bool, "enabled"),
                                     ("/fw_mini/proximity_guard_alive", Bool, "allowed"))]
+    if yaw_sensor:
+        subs.append(rospy.Subscriber(yaw_sensor.settings["topic"], Imu, receive_imu,
+                                     queue_size=16, tcp_nodelay=True))
     if direct:
         reference = rospy.Publisher("/initial_path", Route, queue_size=1, latch=True)
         subs.extend(rospy.Subscriber(topic, PoseStamped, goal, queue_size=1)
@@ -313,6 +369,14 @@ def main():
                 break
             tick = time.monotonic()
             deadline = deadline + PERIOD if tick < deadline + PERIOD else tick + PERIOD
+            if yaw_sensor and yaw_sensor.axis is None:
+                try:
+                    transform = tf.lookup_transform("body", "base_link", rospy.Time(0))
+                    q = transform.transform.rotation
+                    with lock:
+                        yaw_sensor.mount((q.x,q.y,q.z,q.w))
+                except (tf2_ros.LookupException,tf2_ros.ConnectivityException,tf2_ros.ExtrapolationException):
+                    pass  # No calibrated mount yet. Keep the original chassis channel.
             with lock:
                 samples, s = inputs.copy(), state.copy()
             try:
@@ -336,8 +400,13 @@ def main():
                 v, w = motion.twist.linear.x, motion.twist.angular.z
                 if motion.header.frame_id != "base_link" or not all(map(math.isfinite, (v, w))):
                     raise ValueError("invalid_feedback")
+                if yaw_sensor:
+                    with lock:
+                        w, yaw_status = yaw_sensor.resolve(rospy.Time.now().to_sec(),v,w)
                 pts = project(scan, pose(scan.header.stamp))
-                current = pose(rospy.Time(0))
+                current, tf_stamp = pose(rospy.Time(0), with_time=True)
+                reroute = policy.prepare(s["revision"],s["route"],current,(v,w),pts,
+                                         scan.header.stamp.to_sec(),tf_stamp) if policy else None
             except (KeyError, ValueError, tf2_ros.LookupException, tf2_ros.ConnectivityException,
                     tf2_ros.ExtrapolationException) as exc:
                 if loaded is not None:
@@ -348,6 +417,8 @@ def main():
             if loaded != s["revision"]:
                 core.path(s["route"], current if loaded is not None else None)
                 loaded = s["revision"]
+            elif reroute:
+                core.path(reroute, current)
             now = rospy.Time.now()
             age = (now-scan.header.stamp).to_sec()
             interval = PERIOD if previous is None else (now-previous).to_sec()
@@ -358,6 +429,11 @@ def main():
                 continue
             last_stamp, previous = stamp, now
             action, held, reached, detail, plan = core.step(current, pts, (v, w), interval, age)
+            if policy:
+                detail.update(tf_stamp=tf_stamp, scan_age_s=round(age,4), **yaw_status)
+                action, held, reached = policy.apply(action,held,reached,detail)
+                if held and policy.reason:
+                    core.call("RESET_HISTORY", "ACK")
             with lock:
                 invalidated = state["generation"] != s["generation"] or state["revision"] != loaded
             lag = (rospy.Time.now()-now).to_sec()

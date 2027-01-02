@@ -17,6 +17,7 @@ from scipy.spatial.transform import Rotation
 LIDAR, HISTORY, ULTRASOUND, FRONT_GROUND = range(4)
 FIELDS = ('x', 'y', 'z', 'intensity', 'support', 'source', 'age_s', 'channel')
 IDENTITY = np.eye(4)
+NO_TARGET = object()  # A22 reported no target. None still means missing/invalid.
 # Match the height band in livox_scan.launch. A return below that band
 # cannot replace a sonar hit since it will not survive scan projection.
 SCAN_MIN_Z, SCAN_MAX_Z = .03, 1.
@@ -137,9 +138,10 @@ class Fusion:
             return raw, ULTRASOUND
         return None
 
-    def update(self, points, stamp, pose, echo=None, ground=None):
+    def update(self, points, stamp, pose, echo=None, ground=None, previous_echoes=None):
         """points: Nx5 base_link. pose: fixed_T_base at stamp or None.
         echo: (time, fixed_T_base at reception, front_m, rear_m) or None.
+        previous_echoes: only for 0xFFFE, keyed by side, with original time and pose.
         Ground is (z0, slope_x, slope_y). Missing data is never a free ray.
         """
         cfg = self.cfg
@@ -161,13 +163,23 @@ class Fusion:
         stats = dict(lidar=len(points), front='unknown', rear='unknown', pose_valid=usable)
         if (usable and echo is not None and echo[1] is not None and
                 0 <= stamp - echo[0] <= cfg['timeout_s']):
-            t, at_echo, front, rear = echo
-            observed = to_local(cache[:, :3], at_echo)
-            stats['echo_age_s'] = round(stamp - t, 4)
+            packet_time, packet_pose, front, rear = echo
+            stats['echo_age_s'] = round(stamp - packet_time, 4)
             for (sign, ch), raw, label in zip(self.channels, (front, rear), ('front', 'rear')):
+                t, at_echo = packet_time, packet_pose
+                if raw is None and previous_echoes and label in previous_echoes:
+                    t, at_echo, raw = previous_echoes[label]
+                    if at_echo is None or not (t < packet_time and 0 <= stamp-t < cfg['timeout_s']):
+                        continue
+                    stats[label+'_previous_age_s'] = round(stamp-t, 4)
+                if raw is NO_TARGET:
+                    # A fresh status only. Do not project a point or clear LiDAR history.
+                    stats[label] = 'no_target'
+                    continue
                 if raw is None or not np.isfinite(raw) or raw <= 0:
                     continue
                 stats[label+'_m'] = raw
+                observed = to_local(cache[:, :3], at_echo)
                 direct_limit = self.front_match if sign > 0 and raw <= self.front_max else self.limit
                 matches = match_echo(cfg, observed, cache[:, 4], sign, raw, direct_limit) & confirmed
                 # Do not use an old echo to extend history past a newer real hit.
@@ -233,10 +245,42 @@ def probe_ranges(status):
 
 def ranges_from_values(values):
     def value(label):
+        if values.get(label+'_state') == 'no_target' and str(values.get(label+'_raw')) == '65533':
+            return NO_TARGET
         if values.get(label+'_state') in ('hit', 'outside_window'):
             return float(values[label+'_m'])
         return None
     return value('front'), value('rear')
+
+
+def select_echo(packets, lookup):
+    """Packets are newest first, not newer than the scan, within the A22 timeout."""
+    if not packets:
+        return None, {}, {}
+    stamp, (ranges, raw) = packets[0]
+    previous = {}
+    for i, side in enumerate(('front', 'rear')):
+        if raw.get(side+'_raw') != '65534':
+            continue
+        for t, (values, codes) in packets[1:]:
+            if codes.get(side+'_raw') == '65534':
+                continue
+            # A timeout or another invalid code breaks history for this side.
+            if values[i] is not None:
+                previous[side] = (t.to_sec(), lookup(t, 0.), values[i])
+            break
+    return (stamp.to_sec(), lookup(stamp, 0.), *ranges), raw, previous
+
+
+def fusion_status(stats, raw):
+    """Report interference only when the channel has no usable observation left."""
+    missing = [s for s in ('front', 'rear') if stats[s] == 'unknown']
+    if stats['pose_valid'] and not missing:
+        return True, 'tracking'
+    if (stats['pose_valid'] and 'echo_age_s' in stats and missing and
+            all(raw.get(side+'_raw') == '65534' for side in missing)):
+        return False, 'A22 interference'
+    return False, 'missing TF or probe data'
 
 
 def display_markers(header, fused, cfg):
@@ -309,14 +353,16 @@ def main():
             if sonar:
                 if status.name != 'FW-mini ultrasonic':
                     return
-                value = probe_ranges(status)
+                values = {item.key: item.value for item in status.values}
+                raw = {key: values[key] for key in ('front_raw', 'rear_raw') if key in values}
+                value = (ranges_from_values(values), raw)
             else:
                 values = {item.key: item.value for item in status.values}
                 value = tuple(float(values[k]) for k in
                               ('ground_z0', 'ground_slope_x', 'ground_slope_y')) if (
                     values.get('ground_fit_valid') in ('1', 'true', 'True')) else None
         except (KeyError, ValueError):
-            value = (None, None) if sonar else None
+            value = ((None, None), {}) if sonar else None
         with lock:
             buf = echoes if sonar else planes
             if buf and buf[-1][0] > t:
@@ -333,13 +379,11 @@ def main():
         stamp = msg.header.stamp
         pose = lookup(stamp, .11)
         with lock:
-            echo = next(((t, data) for t, data in reversed(echoes)
-                         if 0 <= (stamp-t).to_sec() <= cfg['timeout_s']), None)
+            packets = [(t, data) for t, data in reversed(echoes)
+                       if 0 <= (stamp-t).to_sec() <= cfg['timeout_s']]
             plane = next((g for t, g in reversed(planes) if 0 <= (stamp-t).to_sec() <= .55), None)
-        if echo:
-            t, ranges = echo
-            echo = (t.to_sec(), lookup(t, 0.), *ranges)
-        fused, stats = fusion.update(xyzis, stamp.to_sec(), pose, echo, plane)
+        echo, raw, previous = select_echo(packets, lookup)
+        fused, stats = fusion.update(xyzis, stamp.to_sec(), pose, echo, plane, previous)
         stats.update(stationary_view=cfg['stationary_view'], ground_valid=plane is not None)
         result = PointCloud2(header=msg.header, height=1, width=len(fused), fields=fields,
                              point_step=4*len(fields), row_step=fused.nbytes,
@@ -347,10 +391,11 @@ def main():
         cloud.publish(result)
         if markers.get_num_connections():
             markers.publish(display_markers(msg.header, fused, cfg))
-        ok = stats['pose_valid'] and 'unknown' not in (stats['front'], stats['rear'])
+        ok, reason = fusion_status(stats, raw)
+        stats.update(raw)
         status = DiagnosticStatus(level=DiagnosticStatus.OK if ok else DiagnosticStatus.WARN,
                                   name='FW-mini fusion', hardware_id='MID360S+A22',
-                                  message='tracking' if ok else 'missing TF or probe data',
+                                  message=reason,
                                   values=[KeyValue(k, str(v)) for k, v in stats.items()])
         diagnostics.publish(DiagnosticArray(header=msg.header, status=[status]))
 

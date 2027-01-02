@@ -50,6 +50,8 @@ void NeuPANPlanner::validate(const Config& c) {
 
   if (c.receding < 1 || !std::isfinite(c.step_time) || c.step_time <= 0.0)
     fail("receding must be >= 1 and step_time > 0");
+  if (!std::isfinite(c.control_period) || c.control_period<0.)
+    fail("invalid feedback control period");
   if (!c.max_speed.allFinite() || !c.max_acce.allFinite() ||
       (c.max_speed.array() <= 0).any() || (c.max_acce.array() <= 0).any())
     fail("max_speed and max_acce must be finite and positive");
@@ -105,6 +107,10 @@ void NeuPANPlanner::validate(const Config& c) {
     fail("collision_threshold is " + std::to_string(c.collision_threshold) +
          "; stop would then require min_distance < 0, i.e. the footprint "
          "already overlapping, which is unrecoverable");
+  if (!std::isfinite(c.goal_deceleration) || c.goal_deceleration<0. ||
+      c.goal_deceleration>c.max_acce.x() || !std::isfinite(c.goal_response_s) ||
+      c.goal_response_s<0. || c.goal_response_s>1.)
+    fail("invalid terminal speed envelope");
   if (!std::isfinite(c.odometry_gate) || c.odometry_gate<0. ||
       !std::isfinite(c.odometry_age_s) || c.odometry_age_s<0. || c.odometry_age_s>c.step_time ||
       !std::isfinite(c.feedback_sample_s) || c.feedback_sample_s<0. || c.feedback_sample_s>c.step_time ||
@@ -160,6 +166,7 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
 
   c.receding = y["receding"].as<int>(c.receding);
   c.step_time = y["step_time"].as<double>(c.step_time);
+  c.control_period = y["control_period"].as<double>(c.control_period);
   c.ref_speed = y["ref_speed"].as<double>(c.ref_speed);
   c.collision_threshold =
       y["collision_threshold"].as<double>(c.collision_threshold);
@@ -217,6 +224,9 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
 
   if (const auto d=y["dual_ackermann"]) {
     c.odometry_gate=d["odometry_gate"].as<double>(0.);
+    c.use_map_pose=d["use_map_pose"].as<bool>(false);
+    c.goal_deceleration=d["goal_deceleration"].as<double>(0.);
+    c.goal_response_s=d["goal_response_s"].as<double>(0.);
     c.odometry_age_s=d["odometry_age_s"].as<double>(0.);
     c.feedback_sample_s=d["feedback_sample_s"].as<double>(0.);
     c.feedback_stop_interpolation=d["feedback_stop_interpolation"].as<bool>(false);
@@ -461,19 +471,16 @@ NeuPANPlanner NeuPANPlanner::fromYaml(const std::string& yaml_path,
 // each observation interval. Over many turns the yaw bias can be significant.
 // Propagate only the two body rates with bounded jerk and delayed inputs.
 // Use the model for the curvature of the interpolant, never for its endpoints.
-Vec2 NeuPANPlanner::interpolateFeedback(double dt) {
+Vec2 NeuPANPlanner::interpolateFeedback(double dt,int samples,const Vec2& issued) {
   const double h=cfg_.feedback_sample_s;
   const double weight=.5+.5*std::min(1.,h/dt);
   Vec2 mean=wheel_motion_+weight*(measured_motion_-wheel_motion_);
   const Vec3 lag=cfg_.feedback_response_s;
   if (lag.maxCoeff()<=0.) return mean;
-  const Vec2 old=older_input_,previous=prior_input_,issued=last_command_;
+  const Vec2 old=older_input_,previous=prior_input_;
   older_input_=previous;
   prior_input_=issued;
-  const bool stable=std::abs(dt-feedback_period_)<1.e-7;
-  feedback_period_=dt;
-  if (!stable || std::abs(std::round(dt/h)*h-dt)>1.e-7 ||
-      lag.head<2>().maxCoeff()>dt || lag.z()>2.*dt) {
+  if (!samples) {
     feedback_accel_.setZero();
     return mean;
   }
@@ -482,7 +489,6 @@ Vec2 NeuPANPlanner::interpolateFeedback(double dt) {
   const double rotation=lag.z()>dt ? lag.z()-dt : lag.z();
   Vec2 u=wheel_motion_,integral=Vec2::Zero();
   double t=0.;
-  const int samples=int(std::round(dt/h));
   for (int j=1;j<=samples;++j) {
     const double end=j*h;
     while (end-t>1.e-9) {
@@ -530,32 +536,38 @@ Vec2 NeuPANPlanner::interpolateFeedback(double dt) {
 // should not drag the route along with those surfaces. Keep normal localization
 // at full weight for small innovations. No target or obstacle truth enters here.
 Vec3 NeuPANPlanner::consistentPose(const Vec3& reported,Info& info) {
+  info.control_interval_s=control_interval_;
   if (cfg_.odometry_gate<=0. || !measured_motion_mode_ || command_dt_<=0.) return reported;
+  const double h=cfg_.feedback_sample_s;
+  const auto& lag=cfg_.feedback_response_s;
+  const int grid=feedbackGrid(control_interval_,cfg_.control_period,h,lag);
+  const Vec2 issued=WheelFeedback::steeringInput(last_command_,observerCurvature());
+  info.feedback_grid_samples=grid;
   if (!wheel_pose_) {
     wheel_pose_=reported;
     previous_wheel_motion_=wheel_motion_=measured_motion_;
-    earlier_yaw_rate_=measured_motion_.y();wheel_sample_count_=1;
-    prior_input_=older_input_=last_command_;
-    feedback_period_=command_dt_;feedback_accel_.setZero();cut_accel_.setZero();
+    earlier_yaw_rate_=measured_motion_.y();wheel_sample_count_=grid ? 1 : 0;
+    prior_input_=older_input_=issued;
+    previous_grid_=grid;feedback_accel_.setZero();cut_accel_.setZero();
     feedback_angles_={};
     return reported;
   }
   const double dt=command_dt_;
-  const double last_dt=feedback_period_;
+  const bool stable=grid && grid==previous_grid_;
+  previous_grid_=grid;
+  const double model_dt=stable ? grid*h : dt;
   // A fitted drive interruption can explain the part of a turn between
   // two feedback samples. Keep its slope estimate separate: it must not
   // alter the normal wheel integral or any of the actuator parameters.
   std::optional<double> cut_rate;
   std::optional<Vec2> fitted_interval;
   if (cfg_.feedback_cut_fit) {
-    const double h=cfg_.feedback_sample_s;
-    const auto& lag=cfg_.feedback_response_s;
-    if (std::abs(last_dt-dt)<1.e-7 && dt<=12.*h+1.e-7 &&
-        std::abs(std::round(dt/h)*h-dt)<1.e-7 &&
-        lag.head<2>().maxCoeff()<=dt && lag.z()<=2.*dt) {
+    if (stable) {
+      if (!feedback_angles_.valid)
+        feedback_angles_.seedRolling(wheel_motion_,measured_motion_,dt,cfg_.dual);
       const Vec2 fit=fitFeedback(wheel_motion_,measured_motion_,older_input_,prior_input_,
-          last_command_,lag,cfg_.max_speed,cfg_.max_acce,cfg_.dual,dt,
-          int(std::round(dt/h)),cut_accel_,&feedback_angles_);
+          issued,lag,cfg_.max_speed,cfg_.max_acce,cfg_.dual,model_dt,
+          grid,cut_accel_,&feedback_angles_);
       if (cfg_.feedback_fit_weight>0.) fitted_interval=fit;
       auto physical=cfg_.dual;
       physical.rolling_steering_limit=physical.steering_limit;
@@ -565,14 +577,14 @@ Vec3 NeuPANPlanner::consistentPose(const Vec3& reported,Info& info) {
               physical.rollingCurvature()*wheel_motion_.x())) cut_rate=fit.y();
     } else {cut_accel_.setZero();feedback_angles_={};}
   }
-  Vec2 mean=interpolateFeedback(dt);
+  Vec2 mean=interpolateFeedback(model_dt,stable ? grid : 0,issued);
   // A stop can truncate rotation early in a feedback interval. When the
   // preceding yaw rate already exceeds what its residual forward speed
   // can sustain, extending it to the end of the interval biases the wheel
   // heading and moves the next straight segment sideways. Use the last
   // measured deceleration to estimate only the moving part of this tick.
   if (cfg_.feedback_stop_interpolation && measured_motion_.isZero(1.e-6) &&
-      wheel_motion_.x()>.001 && std::abs(dt-last_dt)<1.e-7) {
+      wheel_motion_.x()>.001 && stable) {
     auto physical=cfg_.dual;
     physical.rolling_steering_limit=physical.steering_limit;
     const double dv=previous_wheel_motion_.x()-wheel_motion_.x();
@@ -592,7 +604,7 @@ Vec3 NeuPANPlanner::consistentPose(const Vec3& reported,Info& info) {
       info.partial_stop=true;
     }
   }
-  if (std::abs(dt-last_dt)>=1.e-7) wheel_sample_count_=0;
+  if (!stable) wheel_sample_count_=0;
   if (cfg_.feedback_turn_blend>0. && wheel_sample_count_>=3 && !info.partial_stop) {
     const auto rate=stoppedTurnRate(measured_motion_,wheel_motion_,previous_wheel_motion_,
         earlier_yaw_rate_,dt,cfg_.feedback_sample_s,cfg_.dual,cfg_.max_acce);
@@ -606,10 +618,16 @@ Vec3 NeuPANPlanner::consistentPose(const Vec3& reported,Info& info) {
     info.partial_stop=true;
   }
   if (fitted_interval) mean+=cfg_.feedback_fit_weight*(*fitted_interval-mean);
-  wheel_sample_count_=std::min(3,wheel_sample_count_+1);
+  wheel_sample_count_=grid ? std::min(3,wheel_sample_count_+1) : 0;
   earlier_yaw_rate_=previous_wheel_motion_.y();
   previous_wheel_motion_=wheel_motion_;
   wheel_motion_=measured_motion_;
+  // The real platform provides a calibrated map_T_base. Keep the measured
+  // steering/velocity history, but never substitute a free-running wheel pose.
+  if (cfg_.use_map_pose) {
+    wheel_pose_=reported;
+    return reported;
+  }
   const double da=mean.y()*dt,mid=wheel_pose_->z()+.5*da;
   const double travel=mean.x()*dt*(std::abs(da)>1.e-8 ? std::sin(.5*da)/(.5*da) : 1.);
   const Vec3 step(travel*std::cos(mid),travel*std::sin(mid),da);
@@ -646,11 +664,22 @@ Vec2 NeuPANPlanner::forward(const Vec3& reported, const Mat2X& observed,
   // nominal. Never mark a moving crossing of the circle as a final stop.
 
   const bool confirm=isDualAckermann() && measured_motion_mode_;
-  const bool settling=confirm && (!last_command_.isZero(1.e-6) ||
-                                   !measured_motion_.isZero(1.e-6));
+  // The FW-mini reports signed millimetre/s noise at rest. Require the
+  // issued command to be zero and three consecutive stationary samples.
+  const bool still=cfg_.use_map_pose ?
+      std::abs(measured_motion_.x())<.005 && std::abs(measured_motion_.y())<.01 :
+      measured_motion_.isZero(1.e-6);
+  const bool settling=confirm && (!last_command_.isZero(1.e-6) || !still);
   // Re-evaluate the spatial and progress tests even after a confirmed stop.
   // The position estimator can still update while the wheels are stationary.
   const bool inside=ipath_.checkArrive(state,!confirm);
+  if (confirm && cfg_.goal_deceleration>0. && !ipath_.initialPath().empty()) {
+    const double distance=(state.head<2>()-ipath_.initialPath().back().head<2>()).norm();
+    const double a=cfg_.goal_deceleration, lag=a*cfg_.goal_response_s;
+    // Reserve a reaction interval and aim inside the arrival circle.
+    const double free=std::max(0.,distance-.55*cfg_.ipath.arrive_threshold);
+    info.goal_speed_cap=std::sqrt(lag*lag+2.*a*free)-lag;
+  }
   if (!inside || settling) stationary_goal_samples_=0;
   if (inside || (braking_at_goal_ && settling)) {
     const Vec2 action = emitCommand(robot_.stoppingControl(last_command_), info);
@@ -693,9 +722,10 @@ Vec2 NeuPANPlanner::forward(const Vec3& reported, const Mat2X& observed,
   info.longitudinal_slew=cfg_.adjust.acceleration_change_weight.x();
   const auto* extra=dynamic.coast_duration>0. ? &prediction.occluded : nullptr;
   WheelFeedback feedback{measured_motion_,previous_wheel_motion_};
+  feedback.rolling_curvature=observerCurvature();
   if (cfg_.feedback_cut_fit && cfg_.adjust.alignment_sync_s>0. && wheel_sample_count_>=3 &&
       measured_motion_mode_ && cfg_.odometry_gate>0. && command_dt_>0. &&
-      feedback_angles_.valid && cfg_.feedback_response_s.z()<=2.*command_dt_) {
+      feedback_angles_.valid && feedback_angles_.front.allFinite()) {
     feedback.estimated_front=feedback_angles_.front;
     feedback.estimated_held=feedback_angles_.held;
     feedback.estimate_valid=true;
@@ -737,6 +767,13 @@ Vec2 NeuPANPlanner::forward(const Vec3& reported, const Mat2X& observed,
   if (isDualAckermann()) {
 
     info.ref_us=nom.ref_us;
+    info.steering_estimate_valid=feedback.estimate_valid;
+    info.steering_estimate_held=feedback.estimated_held;
+    info.steering_angles=pan_.nrmp().steeringAngles();
+    info.steering_band=pan_.nrmp().observedBand();
+    info.steering_aligning=pan_.nrmp().steeringAligning();
+    info.steering_synced=pan_.nrmp().steeringSynced();
+    info.steering_rolling_sync=pan_.nrmp().rollingSynced();
     info.motion_phase=invalid_start_ ? "await_rolling_path" : "forward_tracking";
     info.heading_error=wrapToPi(nom.ref_s(2,0)-state.z());
     info.jerk_boundary_recovery=pan_.nrmp().jerkBoundaryRecovery();
@@ -793,10 +830,13 @@ Vec2 NeuPANPlanner::forward(const Vec3& reported, const Mat2X& observed,
 Vec2 NeuPANPlanner::emitCommand(const Vec2& requested, Info& info) {
   info.raw_action = robot_.controlToAction(requested);
   const Vec2 previous=last_command_;
+  Vec2 demand=requested;
+  if (info.goal_speed_cap>=0. && demand.x()>info.goal_speed_cap)
+    demand*=info.goal_speed_cap/demand.x();
   last_command_ = cfg_.enforce_command_acceleration
-      ? limitCommand(requested, last_command_, robot_.max_speed,
+      ? limitCommand(demand, last_command_, robot_.max_speed,
                      (robot_.acce_bound / robot_.dt).eval(), command_dt_ > 0 ? command_dt_ : cfg_.step_time)
-      : requested.cwiseMax(-robot_.max_speed).cwiseMin(robot_.max_speed);
+      : demand.cwiseMax(-robot_.max_speed).cwiseMin(robot_.max_speed);
   if (isDualAckermann()) {
     last_command_(0)=std::max(0.,last_command_(0));
     {
@@ -876,6 +916,7 @@ void NeuPANPlanner::setAppliedCommand(const Vec2& command, double feedback_inter
 void NeuPANPlanner::setCommandInterval(double seconds) {
   if (!std::isfinite(seconds) || seconds <= 0)
     throw std::invalid_argument("command interval must be positive");
+  control_interval_=seconds;
   command_dt_ = std::min(seconds, cfg_.step_time);
 }
 

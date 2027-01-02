@@ -2,6 +2,7 @@
 """Pure point/pose regression tests. No ROS master or serial port required."""
 import math
 from pathlib import Path
+from types import SimpleNamespace
 import sys
 import unittest
 import xml.etree.ElementTree as ET
@@ -11,7 +12,9 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT/'scripts'))
 from fw_mini_fusion import (Fusion, HISTORY, ULTRASOUND, FRONT_GROUND, IDENTITY,
-                            SCAN_MIN_Z, SCAN_MAX_Z, probe_ranges)
+                            SCAN_MIN_Z, SCAN_MAX_Z, probe_ranges, ranges_from_values)
+from fw_mini_ultrasonic_cloud import Projection
+from fw_mini_fusion import fusion_status, select_echo
 
 EMPTY = np.empty((0, 5))
 GROUND = (-.06, 0., 0.)
@@ -91,6 +94,83 @@ class FusionTest(unittest.TestCase):
             engine.update(points,1.,IDENTITY,ground=plane)
             out, _ = engine.update(EMPTY,1.5,IDENTITY,(1.4,IDENTITY,raw,None),plane)
             self.assertFalse(len(out))
+
+    def test_a22_no_target_is_not_a_missing_sample_or_free_space(self):
+        geometry = Projection(self.cfg)
+        def sample(rear, front, t, tf=IDENTITY):
+            _, packet = geometry.project((rear, front, 0, 0))
+            return (t, tf, *ranges_from_values({k: str(v) for k, v in packet.items()}))
+
+        cloud = np.array([[-.39, .02, .15, 7., 1.]])
+        out, diag = self.engine.update(cloud, 1., IDENTITY, sample(65533, 2367, .9))
+        self.assertEqual((diag['front'], diag['rear']), ('outside_window', 'no_target'))
+        np.testing.assert_allclose(out[:, :5], cloud)
+        out, diag = self.engine.update(EMPTY, 1.1, IDENTITY, sample(65533, 65533, 1.))
+        self.assertEqual((diag['front'], diag['rear']), ('no_target', 'no_target'))
+        self.assertEqual(diag['axial'], 0)
+        self.assertEqual(diag['retained'], 1)
+        out, diag = self.engine.update(EMPTY, 2., IDENTITY, sample(82, 65533, 1.9))
+        self.assertEqual((diag['front'], diag['rear']), ('no_target', 'axial'))
+        self.assertAlmostEqual(out[0, 0], -.2475-.082)
+        for echo in [None, sample(0, 65533, 2.), sample(65534, 65533, 2.),
+                     sample(65535, 65533, 2.), sample(65533, 65533, 1.),
+                     sample(65533, 65533, 2., None)]:
+            _, diag = Fusion(self.cfg).update(EMPTY, 2.1, IDENTITY, echo)
+            self.assertEqual(diag['rear'], 'unknown')
+        _, diag = Fusion(self.cfg).update(EMPTY, 2.1, None, sample(65533, 65533, 2.))
+        self.assertEqual(diag['rear'], 'unknown')
+        self.assertEqual(ranges_from_values(dict(front_state='no_target',front_raw='65534')), (None, None))
+
+    def test_interference_keeps_original_echo_pose_age_and_other_new_measurements(self):
+        geometry = Projection(self.cfg)
+        def packet(t, rear, front):
+            _, values = geometry.project((rear, front, 0, 0))
+            raw = {k:str(v) for k,v in values.items()}
+            return SimpleNamespace(to_sec=lambda: t), (ranges_from_values(raw), raw)
+
+        def lookup(t, wait):
+            return pose(x=.05) if t.to_sec() > 1. else IDENTITY
+
+        older = packet(1., 247, 2369)
+        newest = packet(1.25, 65534, 200)
+        echo, raw, history = select_echo([newest, older], lookup)
+        out, stats = self.engine.update(EMPTY, 1.3, pose(x=.05), echo, None, history)
+        self.assertEqual(fusion_status(stats, raw), (True, 'tracking'))
+        self.assertEqual(stats['rear_previous_age_s'], .3)
+        np.testing.assert_allclose(out[:,0], [.4475, -.2475-.247-.05])
+        np.testing.assert_allclose(out[:,6], [.05, .3])
+        for records, stamp, tf in [
+            ([newest], 1.3, lookup),
+            ([newest, older], 1.71, lookup),
+            ([newest, packet(1.1, 65535, 100), older], 1.3, lookup),
+            ([newest, older], 1.3, lambda t,w: IDENTITY if t.to_sec()>1 else None),
+        ]:
+            echo, raw, history = select_echo(records, tf)
+            _, stats = Fusion(self.cfg).update(EMPTY, stamp, IDENTITY, echo, None, history)
+            self.assertEqual(stats['rear'], 'unknown')
+            self.assertFalse(fusion_status(stats, raw)[0])
+        records = [packet(1.4, 65534, 65534), newest, packet(1., 65533, 65533)]
+        echo, raw, history = select_echo(records, lookup)
+        _, stats = Fusion(self.cfg).update(EMPTY, 1.5, IDENTITY, echo, None, history)
+        self.assertEqual((stats['rear'], stats['front']), ('no_target', 'axial'))
+        self.assertEqual((stats['rear_previous_age_s'], stats['front_previous_age_s']), (.5, .25))
+        self.assertEqual(fusion_status(stats, raw), (True, 'tracking'))
+
+    def test_only_synchronized_interference_is_distinguished_from_a_sensor_failure(self):
+        geometry = Projection(self.cfg)
+        for rear, front in [(65534, 2369), (247, 65534), (65534, 65534),
+                            (65534, 65535), (0, 65534), (65535, 2369)]:
+            _, diag = geometry.project((rear, front, 0, 0))
+            raw = {k: str(v) for k, v in diag.items()}
+            echo = (.9, IDENTITY, *ranges_from_values(raw))
+            out, stats = Fusion(self.cfg).update(EMPTY, 1., IDENTITY, echo)
+            ok, reason = fusion_status(stats, raw)
+            self.assertFalse(ok)
+            self.assertEqual(len(out), int(rear == 247))
+            self.assertEqual(reason == "A22 interference", not {0, 65535}.intersection((front, rear)))
+            for t, tf in [(2., IDENTITY), (1., None)]:
+                _, lost = Fusion(self.cfg).update(EMPTY, t, tf, echo)
+                self.assertEqual(fusion_status(lost, raw), (False, "missing TF or probe data"))
 
     def test_blind_front_uses_long_echo_rear_remains_direct(self):
         # The direct receiver flags >40 cm even when the fusion projection is in range.

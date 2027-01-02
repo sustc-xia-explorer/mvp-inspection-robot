@@ -34,11 +34,14 @@ class NeuPANPlanner {
   struct Config {
     int receding = 10;
     double step_time = 0.1;
+    double control_period = 0.;  // nominal feedback grid, zero infers it from observed ticks
     double ref_speed = 4.0;
     double collision_threshold = 0.1;
     // Optional cross-check for drifting scan registration. The two clock
     // fields describe observations and never change their timestamps.
     double odometry_gate=0., odometry_age_s=0., feedback_sample_s=0.;
+    bool use_map_pose=false;
+    double goal_deceleration=0., goal_response_s=0.;
     bool feedback_stop_interpolation=false;
     bool feedback_cut_fit=false;  // fit ambiguous yaw cutoffs from measured motion and past requests
     double feedback_fit_weight=0.;  // blend the fitted interval into normal wheel integration
@@ -97,7 +100,13 @@ class NeuPANPlanner {
     bool supported_passage=false;
     bool flank_release=false;
     bool partial_stop=false;
+    double control_interval_s=0.;
+    int feedback_grid_samples=0;
+    bool steering_estimate_valid=false,steering_estimate_held=false;
+    bool steering_aligning=false,steering_synced=false,steering_rolling_sync=false;
+    Vec2 steering_angles=Vec2::Zero(),steering_band=Vec2::Zero();
     bool arrive = false;
+    double goal_speed_cap=-1.;
     double approach_cap = 0.;
     bool stop = false;
     bool braking = false;
@@ -215,8 +224,10 @@ class NeuPANPlanner {
   Vec2 feedback_accel_=Vec2::Zero(), prior_input_=Vec2::Zero(), older_input_=Vec2::Zero();
   FeedbackAngles feedback_angles_;
   Vec2 cut_accel_=Vec2::Zero();
-  double feedback_period_=0.;
-  Vec2 interpolateFeedback(double dt);
+  int previous_grid_=0;
+  double control_interval_=0.;
+  double observerCurvature() const {return cfg_.use_map_pose ? cfg_.dual.rollingCurvature() : 0.;}
+  Vec2 interpolateFeedback(double dt,int samples,const Vec2& issued);
   Vec3 consistentPose(const Vec3& reported,Info&);
   double command_dt_ = 0.0;
   Vec2 emitCommand(const Vec2& requested, Info& info);

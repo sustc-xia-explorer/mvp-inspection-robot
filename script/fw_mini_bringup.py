@@ -154,9 +154,11 @@ def arguments(argv=None):
     if opts.aligned_2861:
         if not (opts.global_navigation or opts.direct_goal) or opts.bridge_only or not opts.fusion:
             parser.error("2861 要求指定导航方式、启用融合感知和原厂反馈")
-        if opts.speed_limit not in (None, .82):
-            parser.error("2861 固定使用已验证的速度上限 0.82 m/s")
-        opts.profile, opts.speed_limit = "sim/2861/2861.yaml", .82
+        if opts.speed_limit is None:
+            opts.speed_limit = .82
+        if not 0. < opts.speed_limit <= .82:
+            parser.error("2861 速度上限必须大于 0 且不超过 0.82 m/s")
+        opts.profile = "config/fw_mini_2861_field.yaml"
     elif opts.speed_limit is None:
         opts.speed_limit = .18
     elif not math.isfinite(opts.speed_limit) or not 0 < opts.speed_limit <= 0.18:
@@ -216,6 +218,7 @@ def commands(opts, session, interface="<自动识别的PEAK接口>"):
     }
     if opts.aligned_2861:
         prefix = str(opts.package_root.parent / "script/python_2861.sh")
+        plan["record"].append("/livox/imu")
         for key in ("fusion", "global", "hardware"):
             plan[key].append("python_prefix:=" + prefix)
         plan["hardware"].append("aligned_2861:=true")
@@ -909,7 +912,18 @@ def bringup(opts, manager, health, interface):
                  "在RViz用 2D Nav Goal 设置短目标（/neupan_goal）；本入口没有全局A*"))
 
 
+def fusion_fault(msg):
+    if not msg or not msg.status:
+        return "未收到融合诊断"
+    status = msg.status[0]
+    values = {v.key: v.value for v in status.values}
+    fields = ("pose_valid", "front", "rear", "echo_age_s", "front_raw", "rear_raw")
+    return "融合感知异常 " + status.message + " " + " ".join(
+        key + "=" + values.get(key, "missing") for key in fields)
+
+
 def monitor(manager, health, opts):
+    interference = False
     while True:
         manager.check()
         topics=["/scan","/cloud_registered_body","/neupan/obstacle_cloud","/livox/lidar_local"]
@@ -919,7 +933,20 @@ def monitor(manager, health, opts):
             topics += ["/neupan/fused_cloud","/neupan/fusion_diagnostics"]
             msg = health.sample("/neupan/fusion_diagnostics")[0]
             if (not opts.perception_only or opts.aligned_2861) and (not msg or not msg.status or msg.status[0].level != 0):
-                raise BringupError("融合感知缺少同步 TF 或有效超声波数据，结束本次启动。")
+                # Only the 2861 bridge watches both diagnostic streams at source rate.
+                # Keep RViz and recording alive while that interlock blocks motion.
+                if not (opts.aligned_2861 and msg and len(msg.status) == 1 and
+                        msg.status[0].level == 1 and msg.status[0].name == "FW-mini fusion" and
+                        msg.status[0].message == "A22 interference" and
+                        (opts.perception_only or health.param("/fw_mini_bridge/require_fusion", False))):
+                    raise BringupError(fusion_fault(msg))
+                if not interference:
+                    manager.say(fusion_fault(msg) + "。超声波同频干扰，保持界面和记录，禁止运动。")
+                interference = True
+            elif interference:
+                manager.say("超声波干扰已解除。保持禁用，现场检查后需手动使能。" if not opts.perception_only
+                            else "超声波干扰已解除。")
+                interference = False
         if opts.global_navigation:
             topics += ["/fw_mini/global_map", "/fw_mini/global_diagnostics"]
         if not opts.perception_only:

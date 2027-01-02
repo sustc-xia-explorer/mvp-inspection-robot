@@ -280,7 +280,7 @@ class BringupTests(unittest.TestCase):
     def test_2861_uses_one_profile_and_private_nodes(self):
         opts = self.opts("--aligned-2861", "--global-navigation")
         plan = b.commands(opts, Path("/tmp/not-created"))
-        self.assertEqual(opts.profile, "sim/2861/2861.yaml")
+        self.assertEqual(opts.profile, "config/fw_mini_2861_field.yaml")
         self.assertEqual(opts.speed_limit, .82)
         for component in ("global", "hardware"):
             self.assertIn("config_file:=" + str(opts.package_root/opts.profile), plan[component])
@@ -305,6 +305,8 @@ class BringupTests(unittest.TestCase):
                 self.opts(*args)
 
     def test_2861_direct_uses_goal_instead_of_global_path(self):
+        slow = self.opts("--aligned-2861","--direct-goal","--speed-limit","0.12")
+        self.assertIn("speed_limit:=0.12", b.commands(slow,Path("/tmp"))["hardware"])
         manager = FakeManager()
         opts = self.opts("--aligned-2861", "--direct-goal")
         with patch.object(b, "configure_can"):
@@ -459,6 +461,34 @@ class BringupTests(unittest.TestCase):
             with patch.object(b.os, "killpg", side_effect=killpg), contextlib.redirect_stdout(io.StringIO()):
                 manager.close()
             self.assertEqual(seen, [(60002, signal.SIGINT), (60003, signal.SIGINT), (60001, signal.SIGINT)])
+
+    def test_runtime_probe_failure_still_stops_and_reports_the_channel(self):
+        manager = SimpleNamespace(check=lambda: None)
+        status = SimpleNamespace(name='FW-mini fusion', level=1, message='missing TF or probe data', values=[
+            SimpleNamespace(key=k, value=v) for k, v in dict(
+                pose_valid='True', front='no_target', rear='unknown', echo_age_s='0.17').items()])
+        health = SimpleNamespace(sample=lambda topic: (SimpleNamespace(status=[status]), 0, 1))
+        with self.assertRaisesRegex(b.BringupError, 'pose_valid=True front=no_target rear=unknown'):
+            b.monitor(manager, health, self.opts('--aligned-2861', '--direct-goal'))
+        self.assertIn('未收到', b.fusion_fault(None))
+
+    def test_2861_interference_keeps_ui_only_with_bridge_interlock(self):
+        manager = FakeManager()
+        manager.started = ["hardware"]
+        health = FakeHealth(manager)
+        msg = SimpleNamespace(status=[SimpleNamespace(level=1, name="FW-mini fusion",
+                              message="A22 interference", values=[])])
+        health.sample = lambda topic: (msg, 0., 3)
+        manager.check = lambda: None
+        opts = self.opts("--aligned-2861", "--direct-goal")
+        with self.assertRaises(b.BringupError):
+            b.monitor(manager, health, opts)
+        health.param = lambda name, default: name == "/fw_mini_bridge/require_fusion"
+        with patch.object(b.time, 'sleep', side_effect=StopIteration), self.assertRaises(StopIteration):
+            b.monitor(manager, health, opts)
+        msg.status[0].message = "missing TF or probe data"
+        with self.assertRaises(b.BringupError):
+            b.monitor(manager, health, opts)
 
     def test_runtime_data_loss_ends_supervision(self):
         manager = SimpleNamespace(check=lambda: None)

@@ -18,6 +18,7 @@
 #include <vector>
 
 #include "neupan/robot.hpp"
+#include "neupan/feedback_fit.hpp"
 #include "neupan/types.hpp"
 
 namespace neupan {
@@ -459,6 +460,15 @@ struct WheelFeedback {
   // integrator. No steering or inhibition flag from the plant is used.
   Vec2 estimated_front=Vec2::Zero();
   bool estimate_valid=false,estimated_held=false;
+  // The field bridge clips yaw to the physical rolling curvature before
+  // executing it. The QP's wider planning cone is not a wheel measurement.
+  double rolling_curvature=0.;
+  static Vec2 steeringInput(const Vec2& requested,double curvature) {
+    if (!(curvature>0.)) return requested;
+    if (requested.x()<.001) return Vec2::Zero();
+    const double bound=curvature*requested.x();
+    return Vec2(requested.x(),std::clamp(requested.y(),-bound,bound));
+  }
 };
 struct MotionKernel {
   Vec2 current,previous,second,constant;
@@ -706,6 +716,10 @@ class NRMP {
   }
   double drivePenalty() const {return drive_penalty_;}
   const Vec2& steeringAngles()const {return steering_.angles;}
+  const Vec2& observedBand()const {return observed_band_;}
+  bool steeringAligning()const {return steering_.aligning;}
+  bool steeringSynced()const {return steering_synced_;}
+  bool rollingSynced()const {return rolling_synced_;}
   Vec2 observeCommand(const Vec2* last,double dt,const WheelFeedback* feedback=nullptr) {
     // The tick observer anticipates the next steering boundary. A
     // single large command difference can otherwise leave its angles
@@ -713,17 +727,69 @@ class NRMP {
     // sustained disagreement beyond the transport interval invalidates
     // this hypothesis. Synchronize the soft cost's internal memory with
     // the delayed estimate, then propagate the latest issued command.
-    const bool inconsistent=p_.alignment_sync_s>0. && p_.alignment_memory &&
-        steering_.aligning && last && dt>0. && feedback && feedback->estimate_valid &&
-        !feedback->estimated_held && feedback->now.x()>.003;
-    disagreement_s_=inconsistent ? disagreement_s_+dt : 0.;
-    if (inconsistent && disagreement_s_+1.e-9>=std::max(p_.alignment_sync_s,p_.rate_delays.z())) {
-      steering_.angles=feedback->estimated_front;
-      steering_.aligning=false;
-      disagreement_s_=0.;
+    steering_synced_=rolling_synced_=false;
+    const Vec2 issued=last ? WheelFeedback::steeringInput(*last,feedback ? feedback->rolling_curvature : 0.) :
+                              Vec2::Zero().eval();
+    // Opposing wheel estimates can also leave the rolling curvature
+    // intersection empty. Never replace them with an equally impossible
+    // pair, or with an estimate still predicting a drive interruption.
+    bool inconsistent=false,driving_turn=false;
+    std::optional<Vec2> rolling;
+    if (p_.alignment_sync_s>0. && p_.alignment_memory && last && dt>0. &&
+        feedback && feedback->estimate_valid &&
+        feedback->now.x()>.003 && feedback->estimated_front.allFinite()) {
+      const Vec2 current=steering_.reachable(robot_.dual,dt);
+      const bool empty=current.x()>current.y();
+      if (!feedback->estimated_held && (steering_.aligning || empty)) {
+        const SteeringMemory delayed{feedback->estimated_front};
+        const Vec2 candidate=delayed.reachable(robot_.dual,dt);
+        inconsistent=candidate.x()<=candidate.y() &&
+            delayed.angles.cwiseAbs().maxCoeff()<=robot_.dual.steering_limit;
+      }
+      // Both observers can latch while the body keeps rolling. Recover
+      // from a physically empty intersection using stable measured twists.
+      // For a non-empty band on the field bridge, require additional proof:
+      // drive is not decelerating and BOTH inferred angles already match
+      // the requested turn. A coast to a stop must not count as alignment.
+      if (steering_.aligning && feedback->estimated_held) {
+        const double tolerance=std::min(2.*M_PI/180.,dt*robot_.dual.steering_rate);
+        // During a rolling restart the speed and yaw channels have different
+        // delays. Their ratio need not yet be a settled steering measurement.
+        // Sustained forward acceleration into the requested turn contradicts
+        // a simulated brake-for-steering hold. Only release the observer's
+        // latch: advance() still enforces the normal servo slew and can
+        // immediately re-latch on a large change of target.
+        driving_turn=feedback->rolling_curvature>0. && !empty &&
+            feedback->now.x()>=.05 && feedback->prior.x()>=0. &&
+            feedback->now.x()-feedback->prior.x()>.005 &&
+            issued.x()>=.05 && issued.y()*feedback->now.y()>0. &&
+            std::abs(feedback->now.y())>.008 &&
+            std::abs(feedback->now.y())<=feedback->rolling_curvature*feedback->now.x()+1.e-9;
+        const bool follows=feedback->rolling_curvature>0. && feedback->now.x()>=feedback->prior.x() &&
+            FeedbackAngles::rollingEstimate(feedback->now,issued,tolerance,robot_.dual).has_value();
+        if (empty || follows)
+          rolling=FeedbackAngles::rollingEstimate(feedback->now,feedback->prior,tolerance,robot_.dual);
+      }
     }
-    if (p_.steering_memory && last) steering_.advance(robot_.dual,*last,dt,
-        p_.alignment_memory && feedback ? &feedback->now:nullptr);
+    disagreement_s_=inconsistent ? disagreement_s_+dt : 0.;
+    rolling_s_=rolling ? rolling_s_+dt : 0.;
+    driving_turn_s_=driving_turn ? driving_turn_s_+dt : 0.;
+    const double dwell=std::max(p_.alignment_sync_s,p_.rate_delays.z());
+    const bool resume_slew=driving_turn && driving_turn_s_+1.e-9>=dwell;
+    if ((inconsistent && disagreement_s_+1.e-9>=dwell) || (rolling && rolling_s_+1.e-9>=dwell)) {
+      steering_.angles=rolling ? *rolling : feedback->estimated_front;
+      steering_.aligning=false;
+      steering_synced_=true;
+      rolling_synced_=rolling.has_value();
+      disagreement_s_=rolling_s_=driving_turn_s_=0.;
+    } else if (resume_slew) {
+      steering_.aligning=false;
+      driving_turn_s_=0.;
+    }
+    if (p_.steering_memory && last) {
+      steering_.advance(robot_.dual,issued,dt,p_.alignment_memory && feedback ? &feedback->now:nullptr);
+      if (resume_slew && !steering_.aligning) steering_synced_=rolling_synced_=true;
+    }
     // Steering can realign while the drive is held at rest. Requiring a
     // rolling change in one tick makes zero the only cheap command when
     // departure needs the opposite curvature. Include the available
@@ -755,7 +821,8 @@ class NRMP {
       alignment_time_=p_.alignment_preview*x*x*(3.-2.*x);
     }
     p_.alignment_fraction=p_.alignment_preview>0.?alignment_time_/p_.alignment_preview:0.;
-    return steeringBand(last,dt);
+    observed_band_=steeringBand(last,dt);
+    return observed_band_;
   }
   bool jerkBoundaryRecovery() const { return jerk_boundary_recovery_; }
 
@@ -779,7 +846,9 @@ class NRMP {
   Robot robot_;
   NRMPParams p_;
   SteeringMemory steering_;
-  double alignment_time_=0.,drive_penalty_=0.,disagreement_s_=0.;
+  Vec2 observed_band_=Vec2::Zero();
+  bool steering_synced_=false,rolling_synced_=false;
+  double alignment_time_=0.,drive_penalty_=0.,disagreement_s_=0.,rolling_s_=0.,driving_turn_s_=0.;
   Mat2X center_;
   int T_, M_, nz_, nc_;
   int off_u_, off_d_, off_e_;
