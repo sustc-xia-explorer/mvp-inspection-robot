@@ -6,8 +6,8 @@
 /docs/*
 !/docs/media/
 /docs/media/*
-!/docs/media/fw-mini-static.gif
-!/docs/media/fw-mini-dynamic.gif
+!/docs/media/fw-mini-2861-real.gif
+!/docs/media/fw-mini-2861-sim.gif
 /images/
 /neupan_cpp_ros1/docs/
 
@@ -40,8 +40,8 @@
 *.webm
 *.avi
 *.mkv
-!/docs/media/fw-mini-static.mp4
-!/docs/media/fw-mini-dynamic.mp4
+!/docs/media/fw-mini-2861-real.mp4
+!/docs/media/fw-mini-2861-sim.mp4
 *.tar.gz
 *.zip
 .env

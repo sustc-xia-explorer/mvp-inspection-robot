@@ -4,26 +4,28 @@
 
 **FW-mini 2861 R64 室内导航与避障实车验证已通过。** 采用 6 档双阿克曼四轮转向，在实车上验证了静态绕障、行人横穿、对向避让和到达停车。[实车配置](neupan_cpp_ros1/config/fw_mini_2861_field.yaml) · [直接避障](script/start_fw_mini_2861_direct.sh) · [预建图导航](script/start_fw_mini_2861_map.sh)
 
-## 实车演示
-
-以下为早期实车测试录像。可查阅 [V7 室内配置](neupan_cpp_ros1/config/profiles/ros1/fw_mini_dual_ackermann_indoor_dynamic_v7.yaml)。
+## 实车与仿真演示
 
 <table>
   <tr>
-    <th align="center">静态绕障 · 办公椅与箱体</th>
-    <th align="center">动态避障 · 行人横穿</th>
+    <th width="50%">FW-mini 小车实机测试</th>
+    <th width="50%">“电子系龙宫”仿真测试</th>
   </tr>
   <tr>
-    <td align="center"><a href="docs/media/fw-mini-static.mp4"><img src="docs/media/fw-mini-static.gif" alt="FW-mini 沿办公椅和箱体侧方通行" width="256"></a></td>
-    <td align="center"><a href="docs/media/fw-mini-dynamic.mp4"><img src="docs/media/fw-mini-dynamic.gif" alt="行人横穿时 FW-mini 调整行驶方向，随后继续前进" width="256"></a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/sustc-xia-explorer/mvp-inspection-robot/main/docs/media/fw-mini-2861-real.mp4"><img src="docs/media/fw-mini-2861-real.gif" alt="FW-mini 绕过箱体，避让横穿和迎面走来的行人" width="480"></a></td>
+    <td align="center"><a href="https://raw.githubusercontent.com/sustc-xia-explorer/mvp-inspection-robot/main/docs/media/fw-mini-2861-sim.mp4"><img src="docs/media/fw-mini-2861-sim.gif" alt="青色激光回波和橙色行驶轨迹展示小车穿过连续门洞和拥挤广场" width="480"></a></td>
   </tr>
   <tr>
-    <td align="center"><a href="docs/media/fw-mini-static.mp4">▶ 播放静态合辑 · 01:00</a></td>
-    <td align="center"><a href="docs/media/fw-mini-dynamic.mp4">▶ 播放行人避让 · 00:47</a></td>
+    <td>从点选目标、绕过箱体，到行人横穿、会车、折返和箱体旁避让。</td>
+    <td>从单人横穿、会车和交错绕杆，到连续门洞、集市和 20 人广场。</td>
+  </tr>
+  <tr>
+    <td align="center"><a href="docs/media/fw-mini-2861-real.mp4">实机录像 · 01:00 · 1080p</a></td>
+    <td align="center"><a href="docs/media/fw-mini-2861-sim.mp4">仿真回放 · 01:00 · 1080p</a></td>
   </tr>
 </table>
 
-动图为 2.5 倍速预览。点击画面查看原速、无声的实车视频，也可下载 [静态合辑](https://github.com/sustc-xia-explorer/mvp-inspection-robot/raw/refs/heads/main/docs/media/fw-mini-static.mp4) 或 [动态演示](https://github.com/sustc-xia-explorer/mvp-inspection-robot/raw/refs/heads/main/docs/media/fw-mini-dynamic.mp4)。
+点击动图查看完整视频。实机视频按原速播放。仿真回放根据逐帧记录和同一传感器模型重建，右上角标有播放倍率。青色点表示激光回波，橙线表示行驶轨迹，灰色虚线表示参考路线。
 
 ## 项目亮点
 
